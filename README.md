@@ -3,7 +3,8 @@
 A prover convinces a verifier that it knows the solution to a sudoku puzzle
 without revealing anything about that solution. The project is a Go
 prototype of the interactive graph-coloring proof of Goldreich, Micali and
-Wigderson (GMW), applied to sudoku. It includes a live web interface for
+Wigderson (GMW). The sudoku, including its given cells, is first reduced to a
+graph-coloring instance, and the GMW protocol then runs on that graph unchanged. It includes a live web interface for
 both participants.
 
 ## How it works
@@ -108,7 +109,8 @@ go run ./cmd/prover -mode manual
 
 Then:
 
-1. On the **prover page**, fill in the grid and press **Start the proof**.
+1. On the **prover page**, fill in the grid (columns A, B, …, rows 1, 2, …)
+   and press **Start the proof**.
    "Fill in the solution for me" is a shortcut. You can also submit a wrong
    grid on purpose.
 2. On the **verifier page**, each round click a line to challenge that edge.
@@ -116,8 +118,13 @@ Then:
    are hidden until you click a circle, which shows all of its edges (click
    one of them, or a highlighted neighbor). You can also press **Random edge**.
 3. On the **prover page**, watch your committed colors, this round's secret
-   shuffle (e.g. `1→2, 2→1, 3→3, 4→4`) and exactly which two cells were
+   shuffle (e.g. 1 → yellow, 2 → teal, …) and exactly which two cells were
    revealed.
+
+Colors are named after how they look: red, teal, yellow, purple (then blue,
+pink, green, brown and grey for 9×9). A rejection reads, for example,
+"C4 and D4 are both yellow". The colors are only a shuffle of the values, so
+"yellow" says nothing about which value a cell holds.
 
 Start the verifier first: the prover connects as soon as it starts. If you
 restart the verifier, the prover page shows a session error (for example
@@ -181,7 +188,7 @@ zkp/          commitments, Prover, Verifier, single-process Run, soundness math
 wire/         the protocol over a network connection (JSON messages)
 verifierui/   verifier dashboard (Go html/template + htmx)
 proverui/     prover page (Go html/template + htmx)
-web/          shared static files (htmx, CSS)
+web/          shared graph layout, color names, static files (htmx, CSS)
 cmd/demo      single-process demo
 cmd/verifier  verifier server with dashboard
 cmd/prover    prover client (automatic or manual)
