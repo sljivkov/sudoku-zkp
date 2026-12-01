@@ -75,8 +75,11 @@ go run ./cmd/prover -mode wrong-cell      # or watch a cheater get caught
 
 Both pages draw the puzzle as a graph: one circle per cell, placed where the
 cell is, with a line for every pair of cells in the same row, column or box
-(arcs bend around the cells in between). The anchors sit in a row underneath;
-edges to them are drawn only when challenged or offered for picking.
+(arcs bend around the cells in between). Cells are named like a spreadsheet:
+column letter, then row number (`A1` is the top-left cell, `D4` the bottom-right
+one of a 4×4). The anchors sit in a row underneath; edges to them are drawn only
+when challenged or offered for picking. Hover a circle on the verifier page to
+see its commitment.
 
 On the verifier dashboard you can watch:
 

@@ -17,6 +17,12 @@ type Layout struct {
 	Pos     []Point
 	Paths   []string // SVG path per edge
 	Boxes   []Rect
+	Labels  []Label // column letters and row numbers
+}
+
+type Label struct {
+	X, Y float64
+	Text string
 }
 
 type Point struct{ X, Y float64 }
@@ -46,19 +52,25 @@ func newLayout(g *sudoku.Graph) *Layout {
 	if p.Size() > 4 {
 		s = 58
 	}
-	l := &Layout{W: n * s, H: n*s + 1.4*s, R: 0.3 * s}
+	m := 0.32 * s // margin for the column letters and row numbers
+	l := &Layout{W: m + n*s, H: m + n*s + 1.4*s, R: 0.3 * s}
 	l.Pos = make([]Point, g.NumVertices)
 	for i := 0; i < p.NumCells(); i++ {
-		l.Pos[i] = Point{(float64(p.Col(i)) + .5) * s, (float64(p.Row(i)) + .5) * s}
+		l.Pos[i] = Point{m + (float64(p.Col(i))+.5)*s, m + (float64(p.Row(i))+.5)*s}
 	}
 	for val := 1; val <= g.NumColors; val++ {
-		step := l.W / n
-		l.Pos[g.AnchorVertex(val)] = Point{(float64(val) - .5) * step, n*s + 0.85*s}
+		l.Pos[g.AnchorVertex(val)] = Point{m + (float64(val)-.5)*s, m + n*s + 0.85*s}
+	}
+	for i := 0; i < p.Size(); i++ {
+		c := m + (float64(i)+.5)*s
+		l.Labels = append(l.Labels,
+			Label{c, m / 2, sudoku.ColumnName(i)},
+			Label{m / 2, c, fmt.Sprint(i + 1)})
 	}
 	b := float64(p.BoxSize) * s
 	for r := 0; r < p.BoxSize; r++ {
 		for c := 0; c < p.BoxSize; c++ {
-			l.Boxes = append(l.Boxes, Rect{float64(c)*b + 3, float64(r)*b + 3, b - 6, b - 6})
+			l.Boxes = append(l.Boxes, Rect{m + float64(c)*b + 3, m + float64(r)*b + 3, b - 6, b - 6})
 		}
 	}
 	for _, e := range g.Edges {
@@ -110,6 +122,7 @@ func curve(a, c, b Point, straight bool) string {
 type GraphView struct {
 	W, H     float64
 	Boxes    []Rect
+	Labels   []Label
 	Edges    []EdgeView
 	Vertices []VertexView
 	Revealed bool // fade vertices that are not part of the revealed edge
@@ -132,7 +145,7 @@ type VertexView struct {
 // NewGraphView starts a view of g with the given layout; callers add edges and
 // vertices with their own styling.
 func NewGraphView(l *Layout) GraphView {
-	return GraphView{W: l.W, H: l.H, Boxes: l.Boxes}
+	return GraphView{W: l.W, H: l.H, Boxes: l.Boxes, Labels: l.Labels}
 }
 
 // GraphTemplate draws a GraphView as inline SVG. Parse it into a page's
@@ -140,6 +153,7 @@ func NewGraphView(l *Layout) GraphView {
 const GraphTemplate = `{{define "graph"}}
 <svg class="graph{{if .Revealed}} revealed{{end}}" viewBox="0 0 {{.W}} {{.H}}" style="max-width: {{.W}}px" role="img" aria-label="puzzle graph">
   {{range .Boxes}}<rect class="box" x="{{.X}}" y="{{.Y}}" width="{{.W}}" height="{{.H}}" rx="10"/>{{end}}
+  {{range .Labels}}<text class="axis" x="{{.X}}" y="{{.Y}}">{{.Text}}</text>{{end}}
   {{range .Edges}}<path class="{{.Class}}" d="{{.D}}"/>{{end}}
   {{range .Vertices}}
   <g class="v{{.Class}}"{{if .ClickURL}} hx-post="{{.ClickURL}}" hx-target="#detail" hx-swap="outerHTML"{{end}}>

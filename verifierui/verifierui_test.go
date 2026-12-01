@@ -69,7 +69,7 @@ func post(t *testing.T, h http.Handler, path string) string {
 	return rec.Body.String()
 }
 
-// A person picks r1c1–r1c2 by clicking both cells; the prover must be challenged on it.
+// A person picks A1–B1 by clicking both cells; the prover must be challenged on it.
 func TestManualPick(t *testing.T) {
 	puzzle := sudoku.MustParse(2, sudoku.Example4Puzzle)
 	g := sudoku.BuildGraph(puzzle)
@@ -99,11 +99,11 @@ func TestManualPick(t *testing.T) {
 		t.Fatal("never asked to pick")
 	}
 	waitAwaiting()
-	if body := post(t, h, "/session/1/select?v=0"); !strings.Contains(body, "r1c1 selected") {
+	if body := post(t, h, "/session/1/select?v=0"); !strings.Contains(body, "A1 selected") {
 		t.Fatal("first click not registered")
 	}
-	// r4c4 (vertex 15) is not a neighbor of r1c1: ignored, r1c1 stays selected.
-	if body := post(t, h, "/session/1/select?v=15"); !strings.Contains(body, "r1c1 selected") {
+	// D4 (vertex 15) is not a neighbor of A1: ignored, A1 stays selected.
+	if body := post(t, h, "/session/1/select?v=15"); !strings.Contains(body, "A1 selected") {
 		t.Fatal("non-neighbor click changed the selection")
 	}
 	post(t, h, "/session/1/select?v=1")
@@ -116,7 +116,7 @@ func TestManualPick(t *testing.T) {
 
 	res := <-done
 	if !res.Accepted || len(challenges) != 2 || challenges[0] != 0 {
-		t.Fatalf("result %+v, challenges %v (edge 0 is r1c1–r1c2)", res, challenges)
+		t.Fatalf("result %+v, challenges %v (edge 0 is A1–B1)", res, challenges)
 	}
 }
 

@@ -110,7 +110,10 @@ main.single { grid-template-columns: 1fr; max-width: 1200px; }
 .perm li { display: flex; align-items: center; gap: 6px; }
 
 /* graph view (shared by both pages) */
-.graph { width: 100%; height: auto; display: block; margin: 6px 0 10px; }
+.graph { width: 100%; height: auto; display: block; margin: 6px auto 10px; }
+.stage > .hint { max-width: 720px; margin-inline: auto; }
+.graph .axis { fill: var(--muted); font-size: 18px; font-weight: 600; text-anchor: middle; dominant-baseline: central; }
+.perm-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .graph .box { fill: none; stroke: var(--line); stroke-width: 1.5; stroke-dasharray: 6 5; }
 .graph .e { fill: none; stroke: var(--muted); stroke-opacity: .45; stroke-width: 1.6; }
 .graph .e.chal { stroke: var(--ink); stroke-opacity: 1; stroke-width: 5; }

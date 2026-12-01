@@ -154,13 +154,6 @@ func (h *Hub) pickRandom(w http.ResponseWriter, r *http.Request) {
 
 // ---- session detail ---------------------------------------------------
 
-type commitView struct {
-	Name   string
-	Hash   string
-	Opened bool
-	Color  int
-}
-
 type logView struct {
 	Index    int
 	EdgeName string
@@ -194,7 +187,6 @@ type sessionView struct {
 	EdgeText     string
 	EdgeKind     string
 	Reason       string
-	Commitments  []commitView
 	Log          []logView
 }
 
@@ -278,15 +270,7 @@ func (h *Hub) view(s *session, follow bool) sessionView {
 			hit[r.Opening.V.Vertex] = r.Opening.V.Color
 		}
 	}
-	for vert, c := range commitments {
-		col, opened := hit[vert]
-		hash := c.String()
-		v.Commitments = append(v.Commitments, commitView{
-			Name: g.VertexName(vert), Hash: hash[:8] + "…" + hash[len(hash)-4:], Opened: opened, Color: col,
-		})
-	}
-
-	v.Graph = h.graphView(s, awaiting, follow, hit, candidates)
+	v.Graph = h.graphView(s, awaiting, follow, hit, candidates, commitments)
 
 	for _, e := range s.log {
 		lv := logView{Index: e.Index + 1, Accepted: e.Accepted, Reason: e.Reason, Answered: e.Edge.Kind != ""}
@@ -303,7 +287,7 @@ func (h *Hub) view(s *session, follow bool) sessionView {
 // graphView draws the session's graph. Only cell–cell edges are drawn by
 // default; edges to anchors appear when challenged or offered for picking.
 // Caller holds h.mu.
-func (h *Hub) graphView(s *session, awaiting, follow bool, hit map[int]int, candidates map[int]bool) web.GraphView {
+func (h *Hub) graphView(s *session, awaiting, follow bool, hit map[int]int, candidates map[int]bool, commitments []zkp.Commitment) web.GraphView {
 	g, p := s.graph, s.puzzle
 	l := web.LayoutFor(g)
 	gv := web.NewGraphView(l)
@@ -341,6 +325,8 @@ func (h *Hub) graphView(s *session, awaiting, follow bool, hit map[int]int, cand
 			vv.Fill = col
 			vv.Class += " hit"
 			vv.Title += fmt.Sprintf(": opened color %d", col)
+		} else if vert < len(commitments) {
+			vv.Title += ": hidden, commitment " + commitments[vert].String()[:16] + "…"
 		}
 		if awaiting {
 			// Before the first click every vertex can start an edge; after it,

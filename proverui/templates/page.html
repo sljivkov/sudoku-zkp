@@ -64,23 +64,19 @@
     </dl>
   </div>
 
-  <div class="cols">
-    <div class="card">
-      <h3>My coloring, as committed in round {{.Round}}</h3>
-      <p class="edge">{{if .EdgeText}}Revealed to the verifier: {{.EdgeText}}{{else if .Waiting}}Nothing revealed yet this round{{else}}—{{end}}</p>
-      {{template "graph" .Graph}}
-      <p class="hint">Each circle is a vertex with your real value (secret) in the color you committed to this
-      round; each value gets one color, so the colored graph is your solution in disguise. No line joins two
-      circles of the same color. Highlighted: the edge the verifier opened, the only two colors it ever sees.</p>
-    </div>
-    <div class="card">
-      <h3>This round's secret shuffle</h3>
-      <p class="hint">Before every round, the values are mapped to colors with a fresh random permutation.
-      The verifier sees two colors, but never this mapping, so it can't turn them back into values.</p>
+  <div class="card stage">
+    <h3>My coloring, as committed in round {{.Round}}</h3>
+    <p class="edge">{{if .EdgeText}}Revealed to the verifier: {{.EdgeText}}{{else if .Waiting}}Nothing revealed yet this round{{else}}—{{end}}</p>
+    <div class="perm-row">
+      <span class="hint">This round's secret shuffle:</span>
       <ul class="perm">
         {{range .Perm}}<li><b>{{.Value}}</b> → <span class="swatch c{{.Color}}" title="color {{.Color}}"></span></li>{{end}}
       </ul>
     </div>
+    {{template "graph" .Graph}}
+    <p class="hint">Each circle shows your real value (secret) in the color it was committed as this round. A fresh
+    shuffle maps values to colors every round, so the colored graph is your solution in disguise and no line joins
+    two circles of the same color. Highlighted: the edge the verifier opened, the only two colors it ever sees.</p>
   </div>
 
   <div class="card">

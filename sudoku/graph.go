@@ -71,13 +71,17 @@ func (g *Graph) AnchorVertex(value int) int { return g.Puzzle.NumCells() + value
 // IsAnchor reports whether v is an anchor vertex.
 func (g *Graph) IsAnchor(v int) bool { return v >= g.Puzzle.NumCells() }
 
-// VertexName labels a vertex for humans: "r1c3" for cells (1-based), "anchor 2" for anchors.
+// VertexName labels a vertex for humans: "C1" for cells (column letter, row
+// number, like a spreadsheet), "anchor 2" for anchors.
 func (g *Graph) VertexName(v int) string {
 	if g.IsAnchor(v) {
 		return fmt.Sprintf("anchor %d", v-g.Puzzle.NumCells()+1)
 	}
-	return fmt.Sprintf("r%dc%d", g.Puzzle.Row(v)+1, g.Puzzle.Col(v)+1)
+	return fmt.Sprintf("%s%d", ColumnName(g.Puzzle.Col(v)), g.Puzzle.Row(v)+1)
 }
+
+// ColumnName is the letter of a 0-based column: A, B, C, …
+func ColumnName(col int) string { return string(rune('A' + col)) }
 
 // ColoringFromGrid turns a filled grid into a vertex coloring: cell colors are
 // the grid values, anchor k gets color k+1. It does not validate the grid, so
