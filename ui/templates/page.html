@@ -1,0 +1,61 @@
+{{define "page"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sudoku ZKP — Verifier</title>
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/htmx.min.js"></script>
+</head>
+<body>
+<header>
+  <h1>Sudoku zero-knowledge proof <span class="role">Verifier</span></h1>
+  <p>Provers connect over TCP and prove they know a solution. Each round they commit to a freshly
+  shuffled coloring, the verifier challenges one random edge, and only those two colors are revealed.</p>
+</header>
+<main>
+  <aside>
+    <div class="card">
+      <h2>Public puzzle</h2>
+      <pre class="puzzle">{{.Puzzle}}</pre>
+      <dl class="facts">
+        <dt>Colors</dt><dd>{{.Size}}</dd>
+        <dt>Vertices</dt><dd>{{.Vertices}}</dd>
+        <dt>Edges</dt><dd>{{.Edges}}</dd>
+      </dl>
+    </div>
+    <div class="card">
+      <h2>Next session</h2>
+      {{template "settings" .Settings}}
+    </div>
+    <div class="card">
+      <h2>Sessions</h2>
+      <div hx-get="/sessions" hx-trigger="load, every 1s"></div>
+    </div>
+  </aside>
+  <section id="detail" hx-get="/session/latest" hx-trigger="load" hx-swap="outerHTML"></section>
+</main>
+</body>
+</html>{{end}}
+
+{{define "settings"}}
+<form id="settings" class="settings" hx-post="/settings" hx-swap="outerHTML">
+  <label>Rounds <input type="number" name="rounds" min="1" max="1000000" value="{{.Rounds}}"></label>
+  <label>Delay per round (ms) <input type="number" name="delay" min="0" max="10000" value="{{.DelayMS}}"></label>
+  <p class="hint">A cheater survives {{.Rounds}} rounds with probability ≤ <b>{{.CheatBound}}</b>.</p>
+  <button type="submit">Save</button>
+  {{with .Message}}<p class="msg">{{.}}</p>{{end}}
+</form>
+{{end}}
+
+{{define "sessions"}}
+{{if not .}}<p class="hint">No provers yet.</p>{{end}}
+<ul class="sessions">
+{{range .}}
+  <li hx-get="/session/{{.ID}}" hx-target="#detail" hx-swap="outerHTML">
+    <span>#{{.ID}} <small>{{.Remote}}</small></span>
+    <span class="pill {{.Status}}">{{.Status}} {{.Done}}/{{.Rounds}}</span>
+  </li>
+{{end}}
+</ul>
+{{end}}

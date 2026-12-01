@@ -73,14 +73,14 @@ func (v *Verifier) Verify(o EdgeOpening) error {
 	}
 	for _, op := range []Opening{o.U, o.V} {
 		if Commit(op.Color, op.Salt) != v.commitments[op.Vertex] {
-			return fmt.Errorf("%w: opening of vertex %d does not match its commitment", ErrRejected, op.Vertex)
+			return fmt.Errorf("%w: opening of %s does not match its commitment", ErrRejected, v.graph.VertexName(op.Vertex))
 		}
 		if op.Color < 1 || op.Color > v.graph.NumColors {
-			return fmt.Errorf("%w: vertex %d has color %d, want 1..%d", ErrRejected, op.Vertex, op.Color, v.graph.NumColors)
+			return fmt.Errorf("%w: %s has color %d, want 1..%d", ErrRejected, v.graph.VertexName(op.Vertex), op.Color, v.graph.NumColors)
 		}
 	}
 	if o.U.Color == o.V.Color {
-		return fmt.Errorf("%w: vertices %d and %d share color %d", ErrRejected, e.U, e.V, o.U.Color)
+		return fmt.Errorf("%w: %s and %s share color %d", ErrRejected, v.graph.VertexName(e.U), v.graph.VertexName(e.V), o.U.Color)
 	}
 	return nil
 }

@@ -1,0 +1,91 @@
+{{define "session"}}
+<section id="detail" {{if .Poll}}hx-get="{{.PollURL}}" hx-trigger="every 300ms" hx-swap="outerHTML"{{end}}>
+{{if .Empty}}
+  <div class="card empty">
+    <h2>Waiting for a prover…</h2>
+    <p>In another terminal run <code>go run ./cmd/prover -v</code>
+    (or <code>-mode wrong-cell</code> / <code>-mode ignore-given</code> to watch a cheater get caught).</p>
+  </div>
+{{else}}
+  <div class="card head">
+    <div class="title">
+      <h2>Session #{{.ID}} <small>{{.Remote}}</small></h2>
+      {{if .Follow}}<span class="tag">following latest</span>
+      {{else}}<button hx-get="/session/latest" hx-target="#detail" hx-swap="outerHTML">Follow latest</button>{{end}}
+    </div>
+    <div class="verdict {{.Status}}">
+      {{if eq .Status "running"}}Proving… round {{.Done}} of {{.Rounds}}
+      {{else if eq .Status "accepted"}}ACCEPTED: the prover knows a solution, and the verifier learned nothing about it
+      {{else if eq .Status "rejected"}}REJECTED in round {{.Done}}: {{.Reason}}
+      {{else}}Session error: {{.Err}}{{end}}
+    </div>
+    <div class="progress"><i style="width: {{.Percent}}%"></i></div>
+    <dl class="facts row">
+      <dt>Rounds</dt><dd>{{.Done}} / {{.Rounds}}</dd>
+      <dt>Elapsed</dt><dd>{{.Elapsed}}</dd>
+      <dt>Cheater survives with probability ≤</dt><dd><b>{{.CheatBound}}</b></dd>
+    </dl>
+  </div>
+
+  <div class="cols">
+    <div class="card">
+      <h3>Last challenge</h3>
+      <p class="edge">{{if .EdgeText}}{{.EdgeText}} <span class="kind k-{{.EdgeKind}}">{{.EdgeKind}} edge</span>{{else}}—{{end}}</p>
+      <div class="grid" style="--n: {{.Size}}">
+        {{range .Cells}}
+        <div class="cell{{if .BoxRight}} br{{end}}{{if .BoxBottom}} bb{{end}}{{if .Hit}} hit{{end}}" title="{{.Name}}">
+          {{if .Given}}<span class="given">{{.Given}}</span>{{end}}
+          {{if .Hit}}<span class="swatch c{{.Color}}">{{.Color}}</span>{{end}}
+          <div class="bars">{{range .Bars}}<i class="c{{.Color}}" style="height: {{.Pct}}%"></i>{{end}}</div>
+        </div>
+        {{end}}
+      </div>
+      <p class="label">Anchors (one vertex per value)</p>
+      <div class="anchors">
+        {{range .Anchors}}
+        <div class="cell anchor{{if .Hit}} hit{{end}}" title="{{.Name}}">
+          <span class="given">={{.Given}}</span>
+          {{if .Hit}}<span class="swatch c{{.Color}}">{{.Color}}</span>{{end}}
+          <div class="bars">{{range .Bars}}<i class="c{{.Color}}" style="height: {{.Pct}}%"></i>{{end}}</div>
+        </div>
+        {{end}}
+      </div>
+      <p class="hint">Small number: public given. Badge: color opened this round. Bars: how often each color
+      was opened for that vertex across all rounds. Colors are reshuffled every round, so the bars level out
+      and reveal nothing about the real values.</p>
+    </div>
+
+    <div class="card">
+      <h3>What the verifier received this round</h3>
+      <p class="hint">One salted SHA-256 commitment per vertex. Only the two on the challenged edge are opened.</p>
+      <ul class="commits">
+        {{range .Commitments}}
+        <li class="{{if .Opened}}opened{{end}}">
+          <span class="vname">{{.Name}}</span><code>{{.Hash}}</code>
+          {{if .Opened}}<span class="swatch c{{.Color}}">{{.Color}}</span>{{else}}<span class="lock">hidden</span>{{end}}
+        </li>
+        {{end}}
+      </ul>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Recent rounds</h3>
+    <table class="log">
+      <thead><tr><th>Round</th><th>Challenged edge</th><th>Kind</th><th>Opened colors</th><th>Result</th></tr></thead>
+      <tbody>
+      {{range .Log}}
+        <tr class="{{if not .Accepted}}bad{{end}}">
+          <td>{{.Index}}</td>
+          <td>{{if .Answered}}{{.EdgeName}}{{else}}—{{end}}</td>
+          <td>{{if .Answered}}<span class="kind k-{{.Kind}}">{{.Kind}}</span>{{end}}</td>
+          <td>{{if .Answered}}<span class="swatch c{{.ColorU}}">{{.ColorU}}</span> <span class="swatch c{{.ColorV}}">{{.ColorV}}</span>{{end}}</td>
+          <td>{{if .Accepted}}✓ colors differ{{else}}✗ {{.Reason}}{{end}}</td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+  </div>
+{{end}}
+</section>
+{{end}}
