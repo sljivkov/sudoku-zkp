@@ -44,6 +44,7 @@ type session struct {
 	ID       int
 	Remote   string
 	Started  time.Time
+	Updated  time.Time // last recorded round
 	Ended    time.Time
 	Rounds   int // planned
 	Done     int // completed
@@ -146,7 +147,8 @@ func (h *Hub) Chooser(id int, timeout time.Duration) func(int, []zkp.Commitment)
 }
 
 // Select handles a click on vertex v in a manual session: the first click
-// selects a vertex, a click on a neighbor challenges that edge.
+// selects a vertex, a click on one of its neighbors challenges that edge, and
+// a second click on the selected vertex deselects it.
 func (h *Hub) Select(id, v int) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -162,9 +164,7 @@ func (h *Hub) Select(id, v int) {
 	default:
 		if e := edgeBetween(s.graph, s.selected, v); e >= 0 {
 			s.pick(e)
-		} else {
-			s.selected = v
-		}
+		} // not a neighbor: ignore; click the selected vertex again to deselect
 	}
 }
 
@@ -205,7 +205,7 @@ func (h *Hub) Record(id int, r zkp.Round) {
 	if s == nil {
 		return
 	}
-	s.Done = r.Index + 1
+	s.Done, s.Updated = r.Index+1, time.Now()
 	s.last = &r
 	e := logEntry{Index: r.Index, Accepted: r.Accepted, Reason: r.Reason}
 	if r.Opening.U.Salt != nil { // challenge was answered

@@ -32,7 +32,7 @@
     <div class="card">
       {{if .Awaiting}}
         <h3>Pick an edge</h3>
-        <p class="edge">{{if .SelectedName}}{{.SelectedName}} selected: now click a highlighted neighbor{{else}}Click a cell or anchor, then one of its neighbors{{end}}</p>
+        <p class="edge">{{if .SelectedName}}{{.SelectedName}} selected: click a highlighted neighbor, or {{.SelectedName}} again to deselect{{else}}Click a cell or anchor, then one of its neighbors{{end}}</p>
         <button class="secondary" hx-post="/session/{{.ID}}/random{{if .Follow}}?follow=1{{end}}" hx-target="#detail" hx-swap="outerHTML">Random edge</button>
       {{else}}
         <h3>Last challenge</h3>
@@ -45,9 +45,10 @@
       <div class="anchors">
         {{range .Anchors}}{{template "vcell" .}}{{end}}
       </div>
-      <p class="hint">Small number: public given. Badge: color opened this round. Bars: how often each color
-      was opened for that vertex across all rounds. Colors are reshuffled every round, so the bars level out
-      and reveal nothing about the real values.</p>
+      <p class="hint">Numbers: the public givens (anchors stand for the values 1…{{.Size}}). Filled cells: the two
+      vertices opened this round, in the color revealed for them. Bars: how often each color was opened for
+      that vertex across all rounds. Colors are reshuffled every round, so the bars level out and reveal
+      nothing about the real values.</p>
     </div>
 
     <div class="card">
@@ -57,7 +58,7 @@
         {{range .Commitments}}
         <li class="{{if .Opened}}opened{{end}}">
           <span class="vname">{{.Name}}</span><code>{{.Hash}}</code>
-          {{if .Opened}}<span class="swatch c{{.Color}}">{{.Color}}</span>{{else}}<span class="lock">hidden</span>{{end}}
+          {{if .Opened}}<span class="swatch c{{.Color}}" title="color {{.Color}}"></span>{{else}}<span class="lock">hidden</span>{{end}}
         </li>
         {{end}}
       </ul>
@@ -74,7 +75,7 @@
           <td>{{.Index}}</td>
           <td>{{if .Answered}}{{.EdgeName}}{{else}}—{{end}}</td>
           <td>{{if .Answered}}<span class="kind k-{{.Kind}}">{{.Kind}}</span>{{end}}</td>
-          <td>{{if .Answered}}<span class="swatch c{{.ColorU}}">{{.ColorU}}</span> <span class="swatch c{{.ColorV}}">{{.ColorV}}</span>{{end}}</td>
+          <td>{{if .Answered}}<span class="swatch c{{.ColorU}}" title="color {{.ColorU}}"></span> <span class="swatch c{{.ColorV}}" title="color {{.ColorV}}"></span>{{end}}</td>
           <td>{{if .Accepted}}✓ colors differ{{else}}✗ {{.Reason}}{{end}}</td>
         </tr>
       {{end}}
@@ -86,11 +87,11 @@
 {{end}}
 
 {{define "vcell"}}
-<div class="cell{{if .BoxRight}} br{{end}}{{if .BoxBottom}} bb{{end}}{{if .Hit}} hit{{end}}{{if .Clickable}} pickable{{end}}{{if .Selected}} selected{{end}}{{if .Candidate}} candidate{{end}}{{if .Anchor}} anchor{{end}}"
-     title="{{.Name}}"
+<div class="cell{{if .BoxRight}} br{{end}}{{if .BoxBottom}} bb{{end}}{{if .Given}} fixed{{end}}{{if .Anchor}} anchor{{end}}{{if .Hit}} hit{{end}}{{if .Clickable}} pickable{{end}}{{if .Selected}} selected{{end}}{{if .Candidate}} candidate{{end}}{{if .Dim}} dim{{end}}"
+     title="{{.Name}}{{if .Hit}}: opened color {{.Color}}{{end}}"
+     {{if .Hit}}style="background: var(--c{{.Color}})"{{end}}
      {{if .Clickable}}hx-post="{{.SelectURL}}" hx-target="#detail" hx-swap="outerHTML"{{end}}>
-  {{if .Given}}<span class="given">{{.Given}}</span>{{end}}
-  {{if .Hit}}<span class="swatch c{{.Color}}">{{.Color}}</span>{{end}}
+  {{if .Given}}<span class="val">{{.Given}}</span>{{end}}
   <div class="bars">{{range .Bars}}<i class="c{{.Color}}" style="height: {{.Pct}}%"></i>{{end}}</div>
 </div>
 {{end}}

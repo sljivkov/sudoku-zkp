@@ -167,6 +167,7 @@ type cellView struct {
 	Selected  bool // first endpoint chosen
 	Candidate bool // neighbor of the selected vertex
 	Anchor    bool
+	Dim       bool // not selectable right now
 	SelectURL string
 }
 
@@ -237,6 +238,11 @@ func (h *Hub) sessionFragment(w http.ResponseWriter, r *http.Request) {
 	}
 	v := h.view(s, follow)
 	h.mu.Unlock()
+	version := web.Version(v)
+	if web.NotModified(w, r, version) {
+		return
+	}
+	v.PollURL += "?v=" + version
 	render(w, "session", v)
 }
 
@@ -248,12 +254,15 @@ func (h *Hub) view(s *session, follow bool) sessionView {
 		return v
 	}
 	g, p := s.graph, s.puzzle
+	// Keep the last round's revealed colors on screen for RevealHold before
+	// showing the edge picker for the next round.
+	awaiting := s.awaiting && (s.last == nil || time.Since(s.Updated) >= web.RevealHold)
 	if !follow {
 		v.PollURL = fmt.Sprintf("/session/%d", s.ID)
 	}
 	v.ID, v.Remote, v.Status, v.Err, v.Manual = s.ID, s.Remote, s.Status, s.Err, s.Manual
 	v.Poll = follow || s.Status == "running"
-	v.Awaiting, v.PendingRound = s.awaiting, s.pendingRound+1
+	v.Awaiting, v.PendingRound = awaiting, s.pendingRound+1
 	v.Done, v.Rounds, v.Size = s.Done, s.Rounds, p.Size()
 	if s.Rounds > 0 {
 		v.Percent = 100 * s.Done / s.Rounds
@@ -261,14 +270,16 @@ func (h *Hub) view(s *session, follow bool) sessionView {
 	v.CheatBound = fmt.Sprintf("%.3g", zkp.CheatProbability(len(g.Edges), s.Done))
 	end := s.Ended
 	if end.IsZero() {
-		end = time.Now()
+		end = s.Updated // not time.Now(): the view must only change when the session does
 	}
-	v.Elapsed = end.Sub(s.Started).Round(time.Millisecond).String()
+	if !end.IsZero() {
+		v.Elapsed = end.Sub(s.Started).Round(time.Millisecond).String()
+	}
 
 	hit := map[int]int{} // vertex → opened color
 	candidates := map[int]bool{}
 	commitments := []zkp.Commitment(nil)
-	if s.awaiting {
+	if awaiting {
 		commitments = s.pending
 		if s.selected >= 0 {
 			v.SelectedName = g.VertexName(s.selected)
@@ -300,9 +311,16 @@ func (h *Hub) view(s *session, follow bool) sessionView {
 	}
 
 	cell := func(vert int) cellView {
-		c := cellView{Vertex: vert, Name: g.VertexName(vert), Clickable: s.awaiting,
-			Selected: s.awaiting && s.selected == vert, Candidate: candidates[vert], Anchor: g.IsAnchor(vert)}
-		if s.awaiting {
+		selected := awaiting && s.selected == vert
+		c := cellView{Vertex: vert, Name: g.VertexName(vert), Selected: selected,
+			Candidate: candidates[vert], Anchor: g.IsAnchor(vert)}
+		if awaiting {
+			// Before the first click every vertex can start an edge; after it,
+			// only the selected vertex (to deselect) and its neighbors respond.
+			c.Clickable = s.selected == -1 || selected || candidates[vert]
+			c.Dim = !c.Clickable
+		}
+		if c.Clickable {
 			c.SelectURL = fmt.Sprintf("/session/%d/select?v=%d", s.ID, vert)
 			if follow {
 				c.SelectURL += "&follow=1"

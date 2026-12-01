@@ -20,7 +20,7 @@
 </html>{{end}}
 
 {{define "state"}}
-<section id="state" class="stack" {{if .Poll}}hx-get="/state" hx-trigger="every 300ms" hx-swap="outerHTML"{{end}}>
+<section id="state" class="stack" {{if .Poll}}hx-get="{{.PollURL}}" hx-trigger="every 300ms" hx-swap="outerHTML"{{end}}>
 {{if eq .Phase "connecting"}}
   <div class="card empty"><h2>Connecting to the verifier at {{.VerifierAddr}}…</h2>
   <p>Waiting for the verifier to send a puzzle.</p></div>
@@ -68,32 +68,35 @@
     <div class="card">
       <h3>My grid, as committed in round {{.Round}}</h3>
       <p class="edge">{{if .EdgeText}}Revealed to the verifier: {{.EdgeText}}{{else if .Waiting}}Nothing revealed yet this round{{else}}—{{end}}</p>
+      <div class="committed{{if .EdgeText}} revealed{{end}}">
       <div class="grid" style="--n: {{.Size}}">
         {{range .Cells}}
-        <div class="cell{{if .BoxRight}} br{{end}}{{if .BoxBottom}} bb{{end}}{{if .Hit}} hit{{end}}" title="{{.Name}}">
-          <span class="given">{{.Value}}</span>
-          {{if .Color}}<span class="swatch c{{.Color}}">{{.Color}}</span>{{end}}
+        <div class="cell{{if .BoxRight}} br{{end}}{{if .BoxBottom}} bb{{end}}{{if .Hit}} hit{{end}}" title="{{.Name}}: value {{.Value}}, committed as color {{.Color}}"
+             {{if .Color}}style="background: var(--c{{.Color}})"{{end}}>
+          <span class="val">{{.Value}}</span>
         </div>
         {{end}}
       </div>
       <p class="label">Anchors</p>
       <div class="anchors">
         {{range .Anchors}}
-        <div class="cell anchor{{if .Hit}} hit{{end}}" title="{{.Name}}">
-          <span class="given">={{.Value}}</span>
-          {{if .Color}}<span class="swatch c{{.Color}}">{{.Color}}</span>{{end}}
+        <div class="cell anchor{{if .Hit}} hit{{end}}" title="{{.Name}}: committed as color {{.Color}}"
+             {{if .Color}}style="background: var(--c{{.Color}})"{{end}}>
+          <span class="val">{{.Value}}</span>
         </div>
         {{end}}
       </div>
-      <p class="hint">Small number: your real value (secret). Badge: the color you committed to this round.
-      Outlined: the two cells the verifier opened.</p>
+      </div>
+      <p class="hint">Number: your real value (secret). Color: what you committed to this round; each value
+      gets one color, so the colored grid is your solution in disguise. Highlighted: the two cells the
+      verifier opened, the only colors it ever sees.</p>
     </div>
     <div class="card">
       <h3>This round's secret shuffle</h3>
       <p class="hint">Before every round, the values are mapped to colors with a fresh random permutation.
       The verifier sees two colors, but never this mapping, so it can't turn them back into values.</p>
       <ul class="perm">
-        {{range .Perm}}<li><b>{{.Value}}</b> → <span class="swatch c{{.Color}}">{{.Color}}</span></li>{{end}}
+        {{range .Perm}}<li><b>{{.Value}}</b> → <span class="swatch c{{.Color}}" title="color {{.Color}}"></span></li>{{end}}
       </ul>
     </div>
   </div>
@@ -107,7 +110,7 @@
         <tr class="{{if not .Accepted}}bad{{end}}">
           <td>{{.Index}}</td>
           <td>{{if .Answered}}{{.EdgeName}}{{else}}—{{end}}</td>
-          <td>{{if .Answered}}<span class="swatch c{{.ColorU}}">{{.ColorU}}</span> <span class="swatch c{{.ColorV}}">{{.ColorV}}</span>{{end}}</td>
+          <td>{{if .Answered}}<span class="swatch c{{.ColorU}}" title="color {{.ColorU}}"></span> <span class="swatch c{{.ColorV}}" title="color {{.ColorV}}"></span>{{end}}</td>
           <td>{{if .Accepted}}✓{{else}}✗ {{.Reason}}{{end}}</td>
         </tr>
       {{end}}

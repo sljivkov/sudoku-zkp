@@ -21,12 +21,12 @@ var tmpl = template.Must(template.ParseFS(templateFS, "templates/*.html"))
 func (h *Hub) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("GET /static/", web.Static())
-	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) { h.render(w, "page") })
-	mux.HandleFunc("GET /state", func(w http.ResponseWriter, r *http.Request) { h.render(w, "state") })
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) { h.render(w, r, "page") })
+	mux.HandleFunc("GET /state", func(w http.ResponseWriter, r *http.Request) { h.render(w, r, "state") })
 	mux.HandleFunc("POST /submit", h.handleSubmit)
 	mux.HandleFunc("POST /autofill", func(w http.ResponseWriter, r *http.Request) {
 		h.autofill()
-		h.render(w, "state")
+		h.render(w, r, "state")
 	})
 	return mux
 }
@@ -36,7 +36,7 @@ func (h *Hub) handleSubmit(w http.ResponseWriter, r *http.Request) {
 	p := h.puzzle
 	h.mu.Unlock()
 	if p == nil {
-		h.render(w, "state")
+		h.render(w, r, "state")
 		return
 	}
 	values := make([]int, p.NumCells())
@@ -48,13 +48,18 @@ func (h *Hub) handleSubmit(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	h.submit(values)
-	h.render(w, "state")
+	h.render(w, r, "state")
 }
 
-func (h *Hub) render(w http.ResponseWriter, name string) {
+func (h *Hub) render(w http.ResponseWriter, r *http.Request, name string) {
 	h.mu.Lock()
 	v := h.view()
 	h.mu.Unlock()
+	version := web.Version(v)
+	if name == "state" && web.NotModified(w, r, version) {
+		return
+	}
+	v.PollURL = "/state?v=" + version
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := tmpl.ExecuteTemplate(w, name, v); err != nil {
 		log.Printf("render %s: %v", name, err)
@@ -87,6 +92,7 @@ type logView struct {
 type view struct {
 	Phase        string
 	Poll         bool
+	PollURL      string
 	VerifierAddr string
 	Err          string
 	FormErr      string
@@ -129,7 +135,13 @@ func (h *Hub) view() view {
 	}
 
 	g := h.graph
-	v.Round, v.Rounds, v.Waiting = h.round+1, h.rounds, h.waiting
+	// Right after a verdict the next round is already committed; keep showing
+	// the finished round (its shuffle and revealed cells) for RevealHold.
+	round, perm, waiting := h.round, h.perm, h.waiting
+	if waiting && h.last != nil && time.Since(h.revealedAt) < web.RevealHold {
+		round, perm, waiting = h.last.Index, h.lastPerm, false
+	}
+	v.Round, v.Rounds, v.Waiting = round+1, h.rounds, waiting
 	if h.last != nil {
 		v.Done = h.last.Index + 1
 	}
@@ -138,12 +150,14 @@ func (h *Hub) view() view {
 	}
 	end := h.ended
 	if end.IsZero() {
-		end = time.Now()
+		end = h.updated // not time.Now(): the view must only change when the proof does
 	}
-	v.Elapsed = end.Sub(h.started).Round(time.Millisecond).String()
+	if !end.IsZero() {
+		v.Elapsed = end.Sub(h.started).Round(time.Millisecond).String()
+	}
 
 	hit := map[int]bool{}
-	if r := h.last; r != nil && !h.waiting && r.Opening.U.Salt != nil {
+	if r := h.last; r != nil && !waiting && r.Opening.U.Salt != nil {
 		hit[r.Opening.U.Vertex], hit[r.Opening.V.Vertex] = true, true
 		e := g.Edges[r.Challenge]
 		v.EdgeText = g.VertexName(e.U) + " – " + g.VertexName(e.V)
@@ -152,8 +166,8 @@ func (h *Hub) view() view {
 		v.Reason = r.Reason
 	}
 	color := func(val int) int {
-		if val >= 1 && val <= len(h.perm) {
-			return h.perm[val-1]
+		if val >= 1 && val <= len(perm) {
+			return perm[val-1]
 		}
 		return 0
 	}

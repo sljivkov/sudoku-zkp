@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"sudokuzkp/sudoku"
+	"sudokuzkp/web"
 	"sudokuzkp/wire"
 	"sudokuzkp/zkp"
 )
@@ -83,13 +84,13 @@ func TestManualPick(t *testing.T) {
 	go func() {
 		res, _ := wire.Verify(vc, puzzle, 2, wire.VerifierHooks{
 			Choose:  hub.Chooser(id, time.Minute),
-			OnRound: func(r zkp.Round) { challenges = append(challenges, r.Challenge) },
+			OnRound: func(r zkp.Round) { hub.Record(id, r); challenges = append(challenges, r.Challenge) },
 		})
 		done <- res
 	}()
 
 	waitAwaiting := func() {
-		for i := 0; i < 200; i++ {
+		for i := 0; i < 1000; i++ {
 			if strings.Contains(get(t, h, "/session/1"), "Pick an edge") {
 				return
 			}
@@ -101,8 +102,16 @@ func TestManualPick(t *testing.T) {
 	if body := post(t, h, "/session/1/select?v=0"); !strings.Contains(body, "r1c1 selected") {
 		t.Fatal("first click not registered")
 	}
+	// r4c4 (vertex 15) is not a neighbor of r1c1: ignored, r1c1 stays selected.
+	if body := post(t, h, "/session/1/select?v=15"); !strings.Contains(body, "r1c1 selected") {
+		t.Fatal("non-neighbor click changed the selection")
+	}
 	post(t, h, "/session/1/select?v=1")
+	picked := time.Now()
 	waitAwaiting()
+	if held := time.Since(picked); held < web.RevealHold {
+		t.Fatalf("picker came back after %v; revealed colors must stay %v", held, web.RevealHold)
+	}
 	post(t, h, "/session/1/random")
 
 	res := <-done
@@ -116,5 +125,29 @@ func TestNewPuzzle(t *testing.T) {
 	body := post(t, hub.Handler(), "/puzzle?box=3")
 	if p, _ := hub.Puzzle(); p.BoxSize != 3 || !strings.Contains(body, `hx-swap-oob="true"`) {
 		t.Fatal("new 9×9 puzzle not generated or settings not refreshed")
+	}
+}
+
+// A poll carrying the current version gets 204, so htmx leaves the DOM alone.
+func TestPollNotModified(t *testing.T) {
+	hub := NewHub(sudoku.MustParse(2, sudoku.Example4Puzzle), Settings{Rounds: 5})
+	h := hub.Handler()
+	body := get(t, h, "/session/latest")
+	i := strings.Index(body, "/session/latest?v=")
+	if i < 0 {
+		t.Fatal("poll URL has no version")
+	}
+	url := body[i : i+strings.IndexByte(body[i:], '"')]
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", url, nil))
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("unchanged poll: status %d, want 204", rec.Code)
+	}
+	puzzle, g := hub.Puzzle()
+	hub.Start("x", puzzle, g, hub.Settings())
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", url, nil))
+	if rec.Code != 200 {
+		t.Fatalf("changed state: status %d, want 200", rec.Code)
 	}
 }

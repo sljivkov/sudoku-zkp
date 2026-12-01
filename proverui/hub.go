@@ -57,7 +57,12 @@ type Hub struct {
 	last    *zkp.Round
 	log     []logEntry
 	started time.Time
-	ended   time.Time
+	updated time.Time // last commit or verdict
+
+	// The finished round, kept on screen for web.RevealHold after its verdict.
+	revealedAt time.Time
+	lastPerm   []int
+	ended      time.Time
 }
 
 func NewHub(verifierAddr string) *Hub {
@@ -85,12 +90,13 @@ func (h *Hub) Hooks() wire.ProverHooks {
 		OnCommit: func(round int, perm []int) {
 			h.mu.Lock()
 			defer h.mu.Unlock()
-			h.round, h.perm, h.waiting = round, perm, true
+			h.round, h.perm, h.waiting, h.updated = round, perm, true, time.Now()
 		},
 		OnRound: func(r zkp.Round) {
 			h.mu.Lock()
 			defer h.mu.Unlock()
-			h.waiting, h.last = false, &r
+			h.waiting, h.last, h.updated = false, &r, time.Now()
+			h.revealedAt, h.lastPerm = h.updated, h.perm
 			e := logEntry{Index: r.Index, Accepted: r.Accepted, Reason: r.Reason, Answered: r.Opening.U.Salt != nil}
 			if e.Answered {
 				e.Edge, e.ColorU, e.ColorV = h.graph.Edges[r.Challenge], r.Opening.U.Color, r.Opening.V.Color

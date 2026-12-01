@@ -112,6 +112,9 @@ Then:
    shuffle (e.g. `1→2, 2→1, 3→3, 4→4`) and exactly which two cells were
    revealed.
 
+After each pick, both pages keep the two revealed colors on screen for 2
+seconds (`web.RevealHold`) before the next round's picker appears.
+
 The verifier dashboard can also generate a new 4×4 or 9×9 puzzle and switch
 between random and manual challenges. Both changes apply to the next prover
 that connects.
