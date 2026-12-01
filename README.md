@@ -111,9 +111,10 @@ Then:
 1. On the **prover page**, fill in the grid and press **Start the proof**.
    "Fill in the solution for me" is a shortcut. You can also submit a wrong
    grid on purpose.
-2. On the **verifier page**, each round click a cell or anchor, then one of its
-   highlighted neighbors, to challenge that edge. You can also press
-   **Random edge**.
+2. On the **verifier page**, each round click a line to challenge that edge.
+   Hovering a line highlights it and rings its two endpoints. Edges to anchors
+   are hidden until you click a circle, which shows all of its edges (click
+   one of them, or a highlighted neighbor). You can also press **Random edge**.
 3. On the **prover page**, watch your committed colors, this round's secret
    shuffle (e.g. `1→2, 2→1, 3→3, 4→4`) and exactly which two cells were
    revealed.

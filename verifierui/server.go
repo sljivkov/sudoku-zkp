@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"time"
 
+	"sudokuzkp/sudoku"
 	"sudokuzkp/web"
 	"sudokuzkp/zkp"
 )
@@ -29,6 +30,7 @@ func (h *Hub) Handler() http.Handler {
 	mux.HandleFunc("GET /session/{id}", h.sessionFragment)
 	mux.HandleFunc("POST /session/{id}/select", h.selectVertex)
 	mux.HandleFunc("POST /session/{id}/random", h.pickRandom)
+	mux.HandleFunc("POST /session/{id}/edge", h.pickEdge)
 	return mux
 }
 
@@ -136,6 +138,15 @@ func (h *Hub) sessionsFragment(w http.ResponseWriter, _ *http.Request) {
 }
 
 // ---- manual picking ---------------------------------------------------
+
+func (h *Hub) pickEdge(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.Atoi(r.PathValue("id"))
+	e, err := strconv.Atoi(r.FormValue("e"))
+	if err == nil {
+		h.PickEdge(id, e)
+	}
+	h.sessionFragment(w, r)
+}
 
 func (h *Hub) selectVertex(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.Atoi(r.PathValue("id"))
@@ -296,6 +307,16 @@ func (h *Hub) graphView(s *session, awaiting, follow bool, hit map[int]int, cand
 	if r := s.last; !awaiting && r != nil && r.Opening.U.Salt != nil {
 		challenged, rejected = r.Challenge, !r.Accepted
 	}
+	// pickable makes an edge clickable: one click challenges it.
+	pickable := func(ev web.EdgeView, i int, e sudoku.Edge) web.EdgeView {
+		ev.ClickURL = fmt.Sprintf("/session/%d/edge?e=%d", s.ID, i)
+		if follow {
+			ev.ClickURL += "&follow=1"
+		}
+		ev.Title = fmt.Sprintf("challenge %s – %s (%s edge)", g.VertexName(e.U), g.VertexName(e.V), e.Kind)
+		ev.U, ev.V, ev.RingR = l.Pos[e.U], l.Pos[e.V], l.R+7
+		return ev
+	}
 	var top []web.EdgeView // drawn last, on top
 	for i, e := range g.Edges {
 		switch {
@@ -304,7 +325,9 @@ func (h *Hub) graphView(s *session, awaiting, follow bool, hit map[int]int, cand
 		case i == challenged:
 			top = append(top, web.EdgeView{D: l.Paths[i], Class: "e chal"})
 		case awaiting && s.selected >= 0 && (e.U == s.selected || e.V == s.selected):
-			top = append(top, web.EdgeView{D: l.Paths[i], Class: "e cand"})
+			top = append(top, pickable(web.EdgeView{D: l.Paths[i], Class: "e cand"}, i, e))
+		case awaiting && s.selected == -1 && e.Kind == "cell":
+			gv.Edges = append(gv.Edges, pickable(web.EdgeView{D: l.Paths[i], Class: "e"}, i, e))
 		case e.Kind == "cell":
 			gv.Edges = append(gv.Edges, web.EdgeView{D: l.Paths[i], Class: "e"})
 		}

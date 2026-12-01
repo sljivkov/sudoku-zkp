@@ -164,6 +164,15 @@ func (h *Hub) Select(id, v int) {
 }
 
 // PickRandom challenges a uniformly random edge in a manual session.
+// PickEdge challenges edge e directly (the person clicked the line).
+func (h *Hub) PickEdge(id, e int) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if s := h.get(id); s != nil && s.awaiting && e >= 0 && e < len(s.graph.Edges) {
+		s.pick(e)
+	}
+}
+
 func (h *Hub) PickRandom(id int) {
 	h.mu.Lock()
 	defer h.mu.Unlock()

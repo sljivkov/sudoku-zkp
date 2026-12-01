@@ -69,7 +69,8 @@ func post(t *testing.T, h http.Handler, path string) string {
 	return rec.Body.String()
 }
 
-// A person picks A1–B1 by clicking both cells; the prover must be challenged on it.
+// A person picks A1–B1 by clicking both cells, then edge 5 by clicking its
+// line; the prover must be challenged on exactly those.
 func TestManualPick(t *testing.T) {
 	puzzle := sudoku.MustParse(2, sudoku.Example4Puzzle)
 	g := sudoku.BuildGraph(puzzle)
@@ -112,11 +113,15 @@ func TestManualPick(t *testing.T) {
 	if held := time.Since(picked); held < web.RevealHold {
 		t.Fatalf("picker came back after %v; revealed colors must stay %v", held, web.RevealHold)
 	}
-	post(t, h, "/session/1/random")
+	// Round 2: click the line of edge 5 directly.
+	if body := get(t, h, "/session/1"); !strings.Contains(body, `/session/1/edge?e=5"`) {
+		t.Fatal("cell edges are not clickable")
+	}
+	post(t, h, "/session/1/edge?e=5")
 
 	res := <-done
-	if !res.Accepted || len(challenges) != 2 || challenges[0] != 0 {
-		t.Fatalf("result %+v, challenges %v (edge 0 is A1–B1)", res, challenges)
+	if !res.Accepted || len(challenges) != 2 || challenges[0] != 0 || challenges[1] != 5 {
+		t.Fatalf("result %+v, challenges %v (want [0 5]; edge 0 is A1–B1)", res, challenges)
 	}
 }
 

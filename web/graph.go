@@ -131,6 +131,12 @@ type GraphView struct {
 type EdgeView struct {
 	D     string
 	Class string
+	// Set on edges that can be clicked to challenge them; hovering shows a
+	// ring around both endpoints.
+	ClickURL string
+	Title    string
+	U, V     Point
+	RingR    float64
 }
 
 type VertexView struct {
@@ -154,7 +160,13 @@ const GraphTemplate = `{{define "graph"}}
 <svg class="graph{{if .Revealed}} revealed{{end}}" viewBox="0 0 {{.W}} {{.H}}" style="max-width: {{.W}}px" role="img" aria-label="puzzle graph">
   {{range .Boxes}}<rect class="box" x="{{.X}}" y="{{.Y}}" width="{{.W}}" height="{{.H}}" rx="10"/>{{end}}
   {{range .Labels}}<text class="axis" x="{{.X}}" y="{{.Y}}">{{.Text}}</text>{{end}}
-  {{range .Edges}}<path class="{{.Class}}" d="{{.D}}"/>{{end}}
+  {{range .Edges}}{{if .ClickURL}}
+  <g class="ep" hx-post="{{.ClickURL}}" hx-target="#detail" hx-swap="outerHTML">
+    <title>{{.Title}}</title>
+    <path class="{{.Class}}" d="{{.D}}"/>
+    <path class="hitline" d="{{.D}}"/>
+    <circle class="ring" cx="{{.U.X}}" cy="{{.U.Y}}" r="{{.RingR}}"/><circle class="ring" cx="{{.V.X}}" cy="{{.V.Y}}" r="{{.RingR}}"/>
+  </g>{{else}}<path class="{{.Class}}" d="{{.D}}"/>{{end}}{{end}}
   {{range .Vertices}}
   <g class="v{{.Class}}"{{if .ClickURL}} hx-post="{{.ClickURL}}" hx-target="#detail" hx-swap="outerHTML"{{end}}>
     <title>{{.Title}}</title>

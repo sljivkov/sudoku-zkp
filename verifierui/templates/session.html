@@ -34,7 +34,7 @@
         <h3>Round {{.PendingRound}}: pick an edge</h3>
         <button class="secondary" hx-post="/session/{{.ID}}/random{{if .Follow}}?follow=1{{end}}" hx-target="#detail" hx-swap="outerHTML">Random edge</button>
       </div>
-      <p class="edge">{{if .SelectedName}}{{.SelectedName}} selected: click a highlighted neighbor, or {{.SelectedName}} again to deselect{{else}}Click a cell or anchor, then one of its neighbors{{end}}</p>
+      <p class="edge">{{if .SelectedName}}{{.SelectedName}} selected: click one of its highlighted lines or neighbors, or {{.SelectedName}} again to deselect{{else}}Click a line to challenge that edge. To reach an anchor, click a circle first to see all its edges.{{end}}</p>
     {{else}}
       <h3>Last challenge</h3>
       <p class="edge">{{if .EdgeText}}{{.EdgeText}} <span class="kind k-{{.EdgeKind}}">{{.EdgeKind}} edge</span>{{else}}—{{end}}</p>

@@ -132,3 +132,8 @@ main.single { grid-template-columns: 1fr; max-width: 1200px; }
 .graph .v.candidate circle { stroke: var(--c3); stroke-width: 3; stroke-dasharray: 5 3; fill: color-mix(in srgb, var(--c3) 22%, var(--card)); }
 .graph .v.selected circle { stroke: var(--c3); stroke-width: 5; fill: color-mix(in srgb, var(--c3) 45%, var(--card)); }
 .graph .v.dim { opacity: .3; }
+.graph .ep { cursor: pointer; }
+.graph .ep .hitline { fill: none; stroke: transparent; stroke-width: 12; }
+.graph .ep .ring { fill: none; stroke: var(--c3); stroke-width: 4; display: none; pointer-events: none; }
+.graph .ep:hover .e { stroke: var(--c3); stroke-opacity: 1; stroke-width: 5; stroke-dasharray: none; }
+.graph .ep:hover .ring { display: inline; }
