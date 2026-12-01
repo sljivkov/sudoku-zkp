@@ -66,30 +66,12 @@
 
   <div class="cols">
     <div class="card">
-      <h3>My grid, as committed in round {{.Round}}</h3>
+      <h3>My coloring, as committed in round {{.Round}}</h3>
       <p class="edge">{{if .EdgeText}}Revealed to the verifier: {{.EdgeText}}{{else if .Waiting}}Nothing revealed yet this round{{else}}—{{end}}</p>
-      <div class="committed{{if .EdgeText}} revealed{{end}}">
-      <div class="grid" style="--n: {{.Size}}">
-        {{range .Cells}}
-        <div class="cell{{if .BoxRight}} br{{end}}{{if .BoxBottom}} bb{{end}}{{if .Hit}} hit{{end}}" title="{{.Name}}: value {{.Value}}, committed as color {{.Color}}"
-             {{if .Color}}style="background: var(--c{{.Color}})"{{end}}>
-          <span class="val">{{.Value}}</span>
-        </div>
-        {{end}}
-      </div>
-      <p class="label">Anchors</p>
-      <div class="anchors">
-        {{range .Anchors}}
-        <div class="cell anchor{{if .Hit}} hit{{end}}" title="{{.Name}}: committed as color {{.Color}}"
-             {{if .Color}}style="background: var(--c{{.Color}})"{{end}}>
-          <span class="val">{{.Value}}</span>
-        </div>
-        {{end}}
-      </div>
-      </div>
-      <p class="hint">Number: your real value (secret). Color: what you committed to this round; each value
-      gets one color, so the colored grid is your solution in disguise. Highlighted: the two cells the
-      verifier opened, the only colors it ever sees.</p>
+      {{template "graph" .Graph}}
+      <p class="hint">Each circle is a vertex with your real value (secret) in the color you committed to this
+      round; each value gets one color, so the colored graph is your solution in disguise. No line joins two
+      circles of the same color. Highlighted: the edge the verifier opened, the only two colors it ever sees.</p>
     </div>
     <div class="card">
       <h3>This round's secret shuffle</h3>

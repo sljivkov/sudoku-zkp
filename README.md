@@ -73,12 +73,15 @@ go run ./cmd/prover -v -delay 500ms
 go run ./cmd/prover -mode wrong-cell      # or watch a cheater get caught
 ```
 
+Both pages draw the puzzle as a graph: one circle per cell, placed where the
+cell is, with a line for every pair of cells in the same row, column or box
+(arcs bend around the cells in between). The anchors sit in a row underneath;
+edges to them are drawn only when challenged or offered for picking.
+
 On the verifier dashboard you can watch:
 
-- each round's challenged edge on the grid;
+- each round's challenged edge on the graph;
 - the commitments the verifier holds (only two are ever opened);
-- per-cell bars of how often each color was opened, which level out because
-  colors are reshuffled every round;
 - the cheating bound shrinking round by round.
 
 Without `-delay` all rounds finish in a fraction of a second, so use a delay

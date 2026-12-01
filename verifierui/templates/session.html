@@ -38,17 +38,11 @@
         <h3>Last challenge</h3>
         <p class="edge">{{if .EdgeText}}{{.EdgeText}} <span class="kind k-{{.EdgeKind}}">{{.EdgeKind}} edge</span>{{else}}—{{end}}</p>
       {{end}}
-      <div class="grid" style="--n: {{.Size}}">
-        {{range .Cells}}{{template "vcell" .}}{{end}}
-      </div>
-      <p class="label">Anchors (one vertex per value)</p>
-      <div class="anchors">
-        {{range .Anchors}}{{template "vcell" .}}{{end}}
-      </div>
-      <p class="hint">Numbers: the public givens (anchors stand for the values 1…{{.Size}}). Filled cells: the two
-      vertices opened this round, in the color revealed for them. Bars: how often each color was opened for
-      that vertex across all rounds. Colors are reshuffled every round, so the bars level out and reveal
-      nothing about the real values.</p>
+      {{template "graph" .Graph}}
+      <p class="hint">Each circle is a vertex: a cell of the sudoku (numbers are the public givens), or one of
+      the anchors underneath that stand for the values. Lines are edges: two cells in the same
+      row, column or box. Only the challenged edge's two vertices are ever filled with their revealed colors.
+      Edges to anchors are drawn only when they are challenged or offered for picking.</p>
     </div>
 
     <div class="card">
@@ -86,12 +80,3 @@
 </section>
 {{end}}
 
-{{define "vcell"}}
-<div class="cell{{if .BoxRight}} br{{end}}{{if .BoxBottom}} bb{{end}}{{if .Given}} fixed{{end}}{{if .Anchor}} anchor{{end}}{{if .Hit}} hit{{end}}{{if .Clickable}} pickable{{end}}{{if .Selected}} selected{{end}}{{if .Candidate}} candidate{{end}}{{if .Dim}} dim{{end}}"
-     title="{{.Name}}{{if .Hit}}: opened color {{.Color}}{{end}}"
-     {{if .Hit}}style="background: var(--c{{.Color}})"{{end}}
-     {{if .Clickable}}hx-post="{{.SelectURL}}" hx-target="#detail" hx-swap="outerHTML"{{end}}>
-  {{if .Given}}<span class="val">{{.Given}}</span>{{end}}
-  <div class="bars">{{range .Bars}}<i class="c{{.Color}}" style="height: {{.Pct}}%"></i>{{end}}</div>
-</div>
-{{end}}

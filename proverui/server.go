@@ -15,7 +15,7 @@ import (
 //go:embed templates/*.html
 var templateFS embed.FS
 
-var tmpl = template.Must(template.ParseFS(templateFS, "templates/*.html"))
+var tmpl = template.Must(template.Must(template.New("").Parse(web.GraphTemplate)).ParseFS(templateFS, "templates/*.html"))
 
 // Handler serves the prover page.
 func (h *Hub) Handler() http.Handler {
@@ -66,13 +66,11 @@ func (h *Hub) render(w http.ResponseWriter, r *http.Request, name string) {
 	}
 }
 
+// cellView is one cell of the solving form.
 type cellView struct {
 	Index     int
-	Name      string
-	Value     int // prover's real value (secret)
+	Value     int
 	Given     bool
-	Color     int  // committed color this round = perm[value-1]
-	Hit       bool // revealed to the verifier this round
 	BoxRight  bool
 	BoxBottom bool
 }
@@ -97,8 +95,8 @@ type view struct {
 	Err          string
 	FormErr      string
 	Size         int
-	Cells        []cellView
-	Anchors      []cellView
+	Cells        []cellView // solving form
+	Graph        web.GraphView
 	Round        int
 	Rounds       int
 	Done         int
@@ -171,15 +169,8 @@ func (h *Hub) view() view {
 		}
 		return 0
 	}
-	for i := 0; i < p.NumCells(); i++ {
-		c := cellView{Index: i, Name: g.VertexName(i), Value: h.grid.Cells[i], Given: p.Cells[i] != 0,
-			Color: color(h.grid.Cells[i]), Hit: hit[i]}
-		c.BoxRight, c.BoxBottom = box(i)
-		v.Cells = append(v.Cells, c)
-	}
+	v.Graph = graphView(h, hit, color)
 	for val := 1; val <= g.NumColors; val++ {
-		a := g.AnchorVertex(val)
-		v.Anchors = append(v.Anchors, cellView{Index: a, Name: g.VertexName(a), Value: val, Color: color(val), Hit: hit[a]})
 		v.Perm = append(v.Perm, permView{Value: val, Color: color(val)})
 	}
 	for _, e := range h.log {
@@ -191,4 +182,47 @@ func (h *Hub) view() view {
 		v.Log = append(v.Log, lv)
 	}
 	return v
+}
+
+// graphView draws the prover's graph: every vertex in its committed color with
+// its real value, the revealed edge on top. Caller holds h.mu.
+func graphView(h *Hub, hit map[int]bool, color func(int) int) web.GraphView {
+	g, p := h.graph, h.puzzle
+	l := web.LayoutFor(g)
+	gv := web.NewGraphView(l)
+	challenged := -1
+	if r := h.last; r != nil && len(hit) > 0 {
+		challenged = r.Challenge
+	}
+	var top []web.EdgeView
+	for i, e := range g.Edges {
+		switch {
+		case i == challenged && !h.last.Accepted:
+			top = append(top, web.EdgeView{D: l.Paths[i], Class: "e bad"})
+		case i == challenged:
+			top = append(top, web.EdgeView{D: l.Paths[i], Class: "e chal"})
+		case e.Kind == "cell":
+			gv.Edges = append(gv.Edges, web.EdgeView{D: l.Paths[i], Class: "e"})
+		}
+	}
+	gv.Edges = append(gv.Edges, top...)
+	for vert := 0; vert < g.NumVertices; vert++ {
+		pt := l.Pos[vert]
+		val := vert - p.NumCells() + 1 // anchors stand for their value
+		class := " anchor"
+		if !g.IsAnchor(vert) {
+			val, class = h.grid.Cells[vert], ""
+			if p.Cells[vert] != 0 {
+				class = " given"
+			}
+		}
+		vv := web.VertexView{X: pt.X, Y: pt.Y, R: l.R, Fill: color(val), Label: fmt.Sprint(val), Class: class + " filled",
+			Title: fmt.Sprintf("%s: value %d, committed as color %d", g.VertexName(vert), val, color(val))}
+		if hit[vert] {
+			vv.Class += " hit"
+		}
+		gv.Vertices = append(gv.Vertices, vv)
+	}
+	gv.Revealed = len(hit) > 0
+	return gv
 }

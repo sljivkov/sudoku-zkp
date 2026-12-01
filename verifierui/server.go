@@ -16,7 +16,7 @@ import (
 //go:embed templates/*.html
 var templateFS embed.FS
 
-var tmpl = template.Must(template.ParseFS(templateFS, "templates/*.html"))
+var tmpl = template.Must(template.Must(template.New("").Parse(web.GraphTemplate)).ParseFS(templateFS, "templates/*.html"))
 
 // Handler serves the dashboard.
 func (h *Hub) Handler() http.Handler {
@@ -154,28 +154,6 @@ func (h *Hub) pickRandom(w http.ResponseWriter, r *http.Request) {
 
 // ---- session detail ---------------------------------------------------
 
-type cellView struct {
-	Vertex    int
-	Name      string
-	Given     int  // public given value, 0 if empty
-	Hit       bool // endpoint of the last challenged edge
-	Color     int  // permuted color opened in the last round
-	Bars      []barView
-	BoxRight  bool
-	BoxBottom bool
-	Clickable bool // manual pick in progress
-	Selected  bool // first endpoint chosen
-	Candidate bool // neighbor of the selected vertex
-	Anchor    bool
-	Dim       bool // not selectable right now
-	SelectURL string
-}
-
-type barView struct {
-	Color int
-	Pct   int
-}
-
 type commitView struct {
 	Name   string
 	Hash   string
@@ -212,9 +190,7 @@ type sessionView struct {
 	Percent      int
 	CheatBound   string
 	Elapsed      string
-	Size         int
-	Cells        []cellView
-	Anchors      []cellView
+	Graph        web.GraphView
 	EdgeText     string
 	EdgeKind     string
 	Reason       string
@@ -253,7 +229,7 @@ func (h *Hub) view(s *session, follow bool) sessionView {
 		v.Empty = true
 		return v
 	}
-	g, p := s.graph, s.puzzle
+	g := s.graph
 	// Keep the last round's revealed colors on screen for RevealHold before
 	// showing the edge picker for the next round.
 	awaiting := s.awaiting && (s.last == nil || time.Since(s.Updated) >= web.RevealHold)
@@ -263,7 +239,7 @@ func (h *Hub) view(s *session, follow bool) sessionView {
 	v.ID, v.Remote, v.Status, v.Err, v.Manual = s.ID, s.Remote, s.Status, s.Err, s.Manual
 	v.Poll = follow || s.Status == "running"
 	v.Awaiting, v.PendingRound = awaiting, s.pendingRound+1
-	v.Done, v.Rounds, v.Size = s.Done, s.Rounds, p.Size()
+	v.Done, v.Rounds = s.Done, s.Rounds
 	if s.Rounds > 0 {
 		v.Percent = 100 * s.Done / s.Rounds
 	}
@@ -310,48 +286,7 @@ func (h *Hub) view(s *session, follow bool) sessionView {
 		})
 	}
 
-	cell := func(vert int) cellView {
-		selected := awaiting && s.selected == vert
-		c := cellView{Vertex: vert, Name: g.VertexName(vert), Selected: selected,
-			Candidate: candidates[vert], Anchor: g.IsAnchor(vert)}
-		if awaiting {
-			// Before the first click every vertex can start an edge; after it,
-			// only the selected vertex (to deselect) and its neighbors respond.
-			c.Clickable = s.selected == -1 || selected || candidates[vert]
-			c.Dim = !c.Clickable
-		}
-		if c.Clickable {
-			c.SelectURL = fmt.Sprintf("/session/%d/select?v=%d", s.ID, vert)
-			if follow {
-				c.SelectURL += "&follow=1"
-			}
-		}
-		c.Color, c.Hit = hit[vert]
-		total := 0
-		for _, n := range s.revealed[vert] {
-			total += n
-		}
-		for col := 1; col <= g.NumColors; col++ {
-			pct := 0
-			if total > 0 {
-				pct = 100 * s.revealed[vert][col] / total
-			}
-			c.Bars = append(c.Bars, barView{Color: col, Pct: pct})
-		}
-		return c
-	}
-	for i := 0; i < p.NumCells(); i++ {
-		c := cell(i)
-		c.Given = p.Cells[i]
-		c.BoxRight = (p.Col(i)+1)%p.BoxSize == 0 && p.Col(i) < p.Size()-1
-		c.BoxBottom = (p.Row(i)+1)%p.BoxSize == 0 && p.Row(i) < p.Size()-1
-		v.Cells = append(v.Cells, c)
-	}
-	for val := 1; val <= g.NumColors; val++ {
-		c := cell(g.AnchorVertex(val))
-		c.Given = val
-		v.Anchors = append(v.Anchors, c)
-	}
+	v.Graph = h.graphView(s, awaiting, follow, hit, candidates)
 
 	for _, e := range s.log {
 		lv := logView{Index: e.Index + 1, Accepted: e.Accepted, Reason: e.Reason, Answered: e.Edge.Kind != ""}
@@ -363,4 +298,73 @@ func (h *Hub) view(s *session, follow bool) sessionView {
 		v.Log = append(v.Log, lv)
 	}
 	return v
+}
+
+// graphView draws the session's graph. Only cell–cell edges are drawn by
+// default; edges to anchors appear when challenged or offered for picking.
+// Caller holds h.mu.
+func (h *Hub) graphView(s *session, awaiting, follow bool, hit map[int]int, candidates map[int]bool) web.GraphView {
+	g, p := s.graph, s.puzzle
+	l := web.LayoutFor(g)
+	gv := web.NewGraphView(l)
+
+	challenged, rejected := -1, false
+	if r := s.last; !awaiting && r != nil && r.Opening.U.Salt != nil {
+		challenged, rejected = r.Challenge, !r.Accepted
+	}
+	var top []web.EdgeView // drawn last, on top
+	for i, e := range g.Edges {
+		switch {
+		case i == challenged && rejected:
+			top = append(top, web.EdgeView{D: l.Paths[i], Class: "e bad"})
+		case i == challenged:
+			top = append(top, web.EdgeView{D: l.Paths[i], Class: "e chal"})
+		case awaiting && s.selected >= 0 && (e.U == s.selected || e.V == s.selected):
+			top = append(top, web.EdgeView{D: l.Paths[i], Class: "e cand"})
+		case e.Kind == "cell":
+			gv.Edges = append(gv.Edges, web.EdgeView{D: l.Paths[i], Class: "e"})
+		}
+	}
+	gv.Edges = append(gv.Edges, top...)
+
+	for vert := 0; vert < g.NumVertices; vert++ {
+		pt := l.Pos[vert]
+		vv := web.VertexView{X: pt.X, Y: pt.Y, R: l.R, Title: g.VertexName(vert)}
+		if g.IsAnchor(vert) {
+			vv.Label = fmt.Sprint(vert - p.NumCells() + 1)
+			vv.Class += " anchor"
+		} else if given := p.Cells[vert]; given != 0 {
+			vv.Label = fmt.Sprint(given)
+			vv.Class += " given"
+		}
+		if col, ok := hit[vert]; ok {
+			vv.Fill = col
+			vv.Class += " hit"
+			vv.Title += fmt.Sprintf(": opened color %d", col)
+		}
+		if awaiting {
+			// Before the first click every vertex can start an edge; after it,
+			// only the selected vertex (to deselect) and its neighbors respond.
+			selected := s.selected == vert
+			switch {
+			case selected:
+				vv.Class += " selected pickable"
+			case candidates[vert]:
+				vv.Class += " candidate pickable"
+			case s.selected == -1:
+				vv.Class += " pickable"
+			default:
+				vv.Class += " dim"
+			}
+			if s.selected == -1 || selected || candidates[vert] {
+				vv.ClickURL = fmt.Sprintf("/session/%d/select?v=%d", s.ID, vert)
+				if follow {
+					vv.ClickURL += "&follow=1"
+				}
+			}
+		}
+		gv.Vertices = append(gv.Vertices, vv)
+	}
+	gv.Revealed = len(hit) > 0
+	return gv
 }

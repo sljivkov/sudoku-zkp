@@ -46,7 +46,7 @@ func TestDashboardRendersSession(t *testing.T) {
 	hub.Finish(id, res, err)
 
 	body := get(t, h, "/session/1")
-	for _, want := range []string{"ACCEPTED", "50 / 50", "class=\"cell", "Recent rounds"} {
+	for _, want := range []string{"ACCEPTED", "50 / 50", "<svg class=\"graph", "Recent rounds"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("session page missing %q", want)
 		}

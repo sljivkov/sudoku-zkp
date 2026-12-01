@@ -41,21 +41,20 @@ type logEntry struct {
 }
 
 type session struct {
-	ID       int
-	Remote   string
-	Started  time.Time
-	Updated  time.Time // last recorded round
-	Ended    time.Time
-	Rounds   int // planned
-	Done     int // completed
-	Status   string
-	Err      string
-	Manual   bool
-	puzzle   *sudoku.Puzzle
-	graph    *sudoku.Graph
-	last     *zkp.Round
-	log      []logEntry // newest first
-	revealed [][]int    // [vertex][color] → times revealed
+	ID      int
+	Remote  string
+	Started time.Time
+	Updated time.Time // last recorded round
+	Ended   time.Time
+	Rounds  int // planned
+	Done    int // completed
+	Status  string
+	Err     string
+	Manual  bool
+	puzzle  *sudoku.Puzzle
+	graph   *sudoku.Graph
+	last    *zkp.Round
+	log     []logEntry // newest first
 
 	// Manual challenge state.
 	awaiting     bool
@@ -113,12 +112,8 @@ func (h *Hub) SetSettings(s Settings) {
 func (h *Hub) Start(remote string, p *sudoku.Puzzle, g *sudoku.Graph, set Settings) int {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	rev := make([][]int, g.NumVertices)
-	for i := range rev {
-		rev[i] = make([]int, g.NumColors+1)
-	}
 	s := &session{ID: len(h.sessions) + 1, Remote: remote, Started: time.Now(), Rounds: set.Rounds,
-		Status: "running", Manual: set.Mode == ModeManual, puzzle: p, graph: g, revealed: rev,
+		Status: "running", Manual: set.Mode == ModeManual, puzzle: p, graph: g,
 		selected: -1, picks: make(chan int, 1)}
 	h.sessions = append(h.sessions, s)
 	return s.ID
@@ -211,11 +206,6 @@ func (h *Hub) Record(id int, r zkp.Round) {
 	if r.Opening.U.Salt != nil { // challenge was answered
 		e.EdgeIndex, e.Edge = r.Challenge, s.graph.Edges[r.Challenge]
 		e.ColorU, e.ColorV = r.Opening.U.Color, r.Opening.V.Color
-		for _, o := range []zkp.Opening{r.Opening.U, r.Opening.V} {
-			if o.Color >= 1 && o.Color <= s.graph.NumColors {
-				s.revealed[o.Vertex][o.Color]++
-			}
-		}
 	}
 	s.log = append([]logEntry{e}, s.log...)
 	if len(s.log) > logSize {

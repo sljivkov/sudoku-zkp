@@ -108,3 +108,24 @@ main.single { grid-template-columns: 1fr; max-width: 1200px; }
 .msg.bad { color: var(--bad); }
 .perm { list-style: none; padding: 0; margin: 0; display: flex; gap: 16px; flex-wrap: wrap; font-size: 1.1rem; }
 .perm li { display: flex; align-items: center; gap: 6px; }
+
+/* graph view (shared by both pages) */
+.graph { width: 100%; height: auto; display: block; margin: 6px 0 10px; }
+.graph .box { fill: none; stroke: var(--line); stroke-width: 1.5; stroke-dasharray: 6 5; }
+.graph .e { fill: none; stroke: var(--muted); stroke-opacity: .45; stroke-width: 1.6; }
+.graph .e.chal { stroke: var(--ink); stroke-opacity: 1; stroke-width: 5; }
+.graph .e.bad { stroke: var(--bad); stroke-opacity: 1; stroke-width: 5; }
+.graph .e.cand { stroke: var(--c3); stroke-opacity: .95; stroke-width: 3; stroke-dasharray: 8 5; }
+.graph.revealed .e:not(.chal):not(.bad) { stroke-opacity: .15; }
+.graph .v circle { fill: var(--card); stroke: var(--muted); stroke-width: 2; }
+.graph .v.given circle { fill: color-mix(in srgb, var(--muted) 30%, var(--card)); }
+.graph .v.anchor circle { stroke-dasharray: 4 3; }
+.graph .v text { text-anchor: middle; dominant-baseline: central; font-weight: 700; fill: var(--ink); pointer-events: none; }
+.graph .v.filled text, .graph .v.hit text { fill: #fff; }
+.graph .v.hit circle { stroke: var(--ink); stroke-width: 5; }
+.graph.revealed .v:not(.hit) { opacity: .35; }
+.graph .v.pickable { cursor: pointer; }
+.graph .v.pickable:hover circle { stroke: var(--c3); stroke-width: 4; }
+.graph .v.candidate circle { stroke: var(--c3); stroke-width: 3; stroke-dasharray: 5 3; fill: color-mix(in srgb, var(--c3) 22%, var(--card)); }
+.graph .v.selected circle { stroke: var(--c3); stroke-width: 5; fill: color-mix(in srgb, var(--c3) 45%, var(--card)); }
+.graph .v.dim { opacity: .3; }
