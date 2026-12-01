@@ -31,13 +31,18 @@
     <p class="hint">Grey cells are the public givens. Fill in the rest, then start the proof. A wrong grid
     is allowed: the verifier should catch it.</p>
     <form hx-post="/submit" hx-target="#state" hx-swap="outerHTML" autocomplete="off">
-      <div class="grid input" style="--n: {{.Size}}">
+      <div class="labeled" style="--n: {{.Size}}">
+      <span></span>
+      <div class="axis cols">{{range .ColNames}}<span>{{.}}</span>{{end}}</div>
+      <div class="axis rows">{{range .RowNames}}<span>{{.}}</span>{{end}}</div>
+      <div class="grid input">
         {{range .Cells}}
         <div class="cell{{if .BoxRight}} br{{end}}{{if .BoxBottom}} bb{{end}}{{if .Given}} fixed{{end}}">
           {{if .Given}}<span class="val">{{.Value}}</span>
-          {{else}}<input name="c{{.Index}}" inputmode="numeric" maxlength="1" value="{{if .Value}}{{.Value}}{{end}}" aria-label="cell {{.Index}}">{{end}}
+          {{else}}<input name="c{{.Index}}" inputmode="numeric" maxlength="1" value="{{if .Value}}{{.Value}}{{end}}" aria-label="cell {{.Name}}">{{end}}
         </div>
         {{end}}
+      </div>
       </div>
       {{with .FormErr}}<p class="msg bad">{{.}}</p>{{end}}
       <div class="actions">

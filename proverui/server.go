@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"time"
 
+	"sudokuzkp/sudoku"
 	"sudokuzkp/web"
 )
 
@@ -69,6 +70,7 @@ func (h *Hub) render(w http.ResponseWriter, r *http.Request, name string) {
 // cellView is one cell of the solving form.
 type cellView struct {
 	Index     int
+	Name      string // A1, B1, …
 	Value     int
 	Given     bool
 	BoxRight  bool
@@ -96,6 +98,8 @@ type view struct {
 	FormErr      string
 	Size         int
 	Cells        []cellView // solving form
+	ColNames     []string   // A, B, … above the solving form
+	RowNames     []int      // 1, 2, … beside it
 	Graph        web.GraphView
 	Round        int
 	Rounds       int
@@ -124,8 +128,12 @@ func (h *Hub) view() view {
 	}
 
 	if h.phase == PhaseSolving || h.grid == nil {
+		for i := 0; i < p.Size(); i++ {
+			v.ColNames = append(v.ColNames, sudoku.ColumnName(i))
+			v.RowNames = append(v.RowNames, i+1)
+		}
 		for i := 0; i < p.NumCells(); i++ {
-			c := cellView{Index: i, Value: h.draft[i], Given: p.Cells[i] != 0}
+			c := cellView{Index: i, Name: fmt.Sprintf("%s%d", sudoku.ColumnName(p.Col(i)), p.Row(i)+1), Value: h.draft[i], Given: p.Cells[i] != 0}
 			c.BoxRight, c.BoxBottom = box(i)
 			v.Cells = append(v.Cells, c)
 		}

@@ -98,6 +98,11 @@ button.secondary { background: transparent; color: var(--run); border: 1px solid
 main.single { grid-template-columns: 1fr; max-width: 1200px; }
 .stack { display: grid; gap: 16px; min-width: 0; }
 .verdict.proving { background: color-mix(in srgb, var(--run) 14%, transparent); color: var(--run); }
+.labeled { display: grid; grid-template-columns: 26px 1fr; grid-template-rows: 26px auto; max-width: calc(var(--n) * 76px + 26px); }
+.labeled .axis { display: grid; color: var(--muted); font-weight: 600; place-items: center; }
+.labeled .axis.cols { grid-template-columns: repeat(var(--n), 1fr); padding: 0 2px; }
+.labeled .axis.rows { grid-template-rows: repeat(var(--n), 1fr); padding: 2px 0; }
+.labeled .grid { --n: inherit; }
 .grid.input .cell { background: var(--card); }
 .grid.input .cell.fixed { background: color-mix(in srgb, var(--muted) 18%, transparent); }
 .grid.input .val { font-size: 1.4rem; font-weight: 700; }
