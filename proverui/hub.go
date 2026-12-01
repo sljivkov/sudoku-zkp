@@ -47,6 +47,7 @@ type Hub struct {
 	draft     []int // what the person has typed so far (0 = empty)
 	formErr   string
 	submitted chan *sudoku.Puzzle
+	retry     chan struct{} // "Connect again" pressed
 
 	graph   *sudoku.Graph
 	grid    *sudoku.Puzzle
@@ -66,14 +67,19 @@ type Hub struct {
 }
 
 func NewHub(verifierAddr string) *Hub {
-	return &Hub{verifierAddr: verifierAddr, phase: PhaseConnecting, submitted: make(chan *sudoku.Puzzle, 1)}
+	return &Hub{verifierAddr: verifierAddr, phase: PhaseConnecting,
+		submitted: make(chan *sudoku.Puzzle, 1), retry: make(chan struct{}, 1)}
 }
 
 // Solver shows the puzzle on the page and blocks until the person submits a grid.
 func (h *Hub) Solver() wire.Solver {
 	return func(p *sudoku.Puzzle) (*sudoku.Puzzle, error) {
 		h.mu.Lock()
-		h.puzzle, h.draft, h.phase = p, append([]int(nil), p.Cells...), PhaseSolving
+		// Reconnected to the same puzzle: keep what was typed.
+		if h.puzzle == nil || h.puzzle.String() != p.String() {
+			h.draft = append([]int(nil), p.Cells...)
+		}
+		h.puzzle, h.phase = p, PhaseSolving
 		h.mu.Unlock()
 		return <-h.submitted, nil
 	}
@@ -121,6 +127,37 @@ func (h *Hub) Finish(res zkp.Result, err error) {
 		h.phase = PhaseAccepted
 	default:
 		h.phase = PhaseRejected
+	}
+}
+
+// Retry blocks until the person presses "Connect again" after a session ended.
+func (h *Hub) Retry() { <-h.retry }
+
+// requestRetry is the "Connect again" button.
+func (h *Hub) requestRetry() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.phase != PhaseError && h.phase != PhaseAccepted && h.phase != PhaseRejected {
+		return
+	}
+	select {
+	case h.retry <- struct{}{}:
+	default:
+	}
+}
+
+// Reset clears the finished session before reconnecting. The puzzle and the
+// typed grid are kept so an unchanged puzzle doesn't have to be solved again.
+func (h *Hub) Reset() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.phase, h.err, h.formErr = PhaseConnecting, "", ""
+	h.graph, h.grid, h.rounds, h.round, h.perm, h.waiting = nil, nil, 0, 0, nil, false
+	h.last, h.log, h.lastPerm = nil, nil, nil
+	h.started, h.updated, h.revealedAt, h.ended = time.Time{}, time.Time{}, time.Time{}, time.Time{}
+	select {
+	case <-h.submitted:
+	default:
 	}
 }
 

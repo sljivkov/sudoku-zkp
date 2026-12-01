@@ -25,6 +25,11 @@ func (h *Hub) Handler() http.Handler {
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) { h.render(w, r, "page") })
 	mux.HandleFunc("GET /state", func(w http.ResponseWriter, r *http.Request) { h.render(w, r, "state") })
 	mux.HandleFunc("POST /submit", h.handleSubmit)
+	mux.HandleFunc("POST /reconnect", func(w http.ResponseWriter, r *http.Request) {
+		h.requestRetry()
+		time.Sleep(200 * time.Millisecond) // usually enough to show "connecting" or the puzzle
+		h.render(w, r, "state")
+	})
 	mux.HandleFunc("POST /autofill", func(w http.ResponseWriter, r *http.Request) {
 		h.autofill()
 		h.render(w, r, "state")

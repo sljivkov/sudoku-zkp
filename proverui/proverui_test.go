@@ -1,6 +1,7 @@
 package proverui
 
 import (
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/http"
@@ -96,4 +97,58 @@ func TestAutofill(t *testing.T) {
 	if !res.Accepted {
 		t.Fatal("rejected")
 	}
+}
+
+// The verifier goes away while the person is solving: submitting fails, and
+// "Connect again" starts a new session that keeps the typed grid.
+func TestReconnectAfterVerifierLeft(t *testing.T) {
+	puzzle := sudoku.MustParse(2, sudoku.Example4Puzzle)
+	solution := formFor(sudoku.MustParse(2, sudoku.Example4Solution))
+	hub := NewHub("pipe")
+	h := hub.Handler()
+	session := func(verifierLeaves bool) error {
+		vc, pc := net.Pipe()
+		go func() {
+			defer vc.Close()
+			if verifierLeaves { // send the puzzle, then vanish like a restarted verifier
+				_ = json.NewEncoder(vc).Encode(wire.Hello{Puzzle: puzzle, Rounds: 3})
+				return
+			}
+			_, _ = wire.Verify(vc, puzzle, 3, wire.VerifierHooks{})
+		}()
+		res, err := wire.Prove(pc, hub.Solver(), hub.Hooks())
+		pc.Close()
+		hub.Finish(res, err)
+		return err
+	}
+	waitFor := func(text string) string {
+		for i := 0; i < 400; i++ {
+			if body := do(t, h, "GET", "/state", nil); strings.Contains(body, text) {
+				return body
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		t.Fatalf("page never showed %q", text)
+		return ""
+	}
+
+	done := make(chan error)
+	go func() { done <- session(true) }()
+	waitFor("Solve the puzzle")
+	do(t, h, "POST", "/submit", solution)
+	if err := <-done; err == nil {
+		t.Fatal("submitting to a vanished verifier should fail")
+	}
+	waitFor("Connect again")
+
+	go func() { hub.Retry(); hub.Reset(); done <- session(false) }()
+	do(t, h, "POST", "/reconnect", nil)
+	if body := waitFor("Solve the puzzle"); !strings.Contains(body, `name="c1" inputmode="numeric" maxlength="1" value="2"`) {
+		t.Fatal("typed grid was not kept for the same puzzle")
+	}
+	do(t, h, "POST", "/submit", solution)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	waitFor("ACCEPTED")
 }

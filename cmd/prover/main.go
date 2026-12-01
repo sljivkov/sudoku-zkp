@@ -82,18 +82,22 @@ func runManual(addr, uiAddr string) {
 	go func() { log.Fatal(http.ListenAndServe(uiAddr, hub.Handler())) }()
 	fmt.Printf("[prover] open http://%s to solve the puzzle\n", uiAddr)
 
-	c, err := net.Dial("tcp", addr)
-	if err != nil {
-		hub.Finish(zkp.Result{}, err)
-		log.Printf("[prover] %v", err)
-	} else {
-		res, err := wire.Prove(c, hub.Solver(), hub.Hooks())
-		c.Close()
-		hub.Finish(res, err)
-		fmt.Printf("[prover] done: accepted=%v rounds=%d err=%v\n", res.Accepted, res.RoundsRun, err)
+	for {
+		c, err := net.Dial("tcp", addr)
+		if err != nil {
+			hub.Finish(zkp.Result{}, err)
+			log.Printf("[prover] %v", err)
+		} else {
+			res, err := wire.Prove(c, hub.Solver(), hub.Hooks())
+			c.Close()
+			hub.Finish(res, err)
+			fmt.Printf("[prover] done: accepted=%v rounds=%d err=%v\n", res.Accepted, res.RoundsRun, err)
+		}
+		fmt.Println("[prover] page stays up; press \"Connect again\" there, or Ctrl+C to quit")
+		hub.Retry()
+		hub.Reset()
+		fmt.Printf("[prover] reconnecting to %s\n", addr)
 	}
-	fmt.Println("[prover] page stays up; Ctrl+C to quit")
-	select {}
 }
 
 func printRound(g *sudoku.Graph, r zkp.Round) {

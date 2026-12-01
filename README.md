@@ -119,6 +119,11 @@ Then:
    shuffle (e.g. `1→2, 2→1, 3→3, 4→4`) and exactly which two cells were
    revealed.
 
+Start the verifier first: the prover connects as soon as it starts. If you
+restart the verifier, the prover page shows a session error (for example
+`broken pipe`). Press **Connect again** there. If the puzzle is unchanged, your
+typed grid is kept. The same button starts a new proof after one has finished.
+
 After each pick, both pages keep the two revealed colors on screen for 2
 seconds (`web.RevealHold`) before the next round's picker appears.
 

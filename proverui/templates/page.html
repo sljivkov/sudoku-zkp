@@ -61,6 +61,11 @@
       {{else if .Waiting}}Round {{.Round}}: commitments sent. Waiting for the verifier to pick an edge…
       {{else}}Proving… round {{.Done}} of {{.Rounds}}{{end}}
     </div>
+    {{if eq .Phase "error"}}<p class="hint">The verifier may have been restarted or stopped. Connecting again starts a new
+    session; if the puzzle is unchanged, your grid is kept.</p>{{end}}
+    {{if or (eq .Phase "error") (eq .Phase "accepted") (eq .Phase "rejected")}}
+    <div class="actions"><button hx-post="/reconnect" hx-target="#state" hx-swap="outerHTML">Connect again</button></div>
+    {{end}}
     <div class="progress"><i style="width: {{.Percent}}%"></i></div>
     <dl class="facts row">
       <dt>Rounds</dt><dd>{{.Done}} / {{.Rounds}}</dd>
@@ -69,6 +74,7 @@
     </dl>
   </div>
 
+  {{if .Graph.Vertices}}
   <div class="card stage">
     <h3>My coloring, as committed in round {{.Round}}</h3>
     <p class="edge">{{if .EdgeText}}Revealed to the verifier: {{.EdgeText}}{{else if .Waiting}}Nothing revealed yet this round{{else}}—{{end}}</p>
@@ -100,6 +106,7 @@
       </tbody>
     </table>
   </div>
+  {{end}}
 {{end}}
 </section>
 {{end}}
