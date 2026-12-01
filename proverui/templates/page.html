@@ -81,7 +81,7 @@
     <div class="perm-row">
       <span class="hint">This round's secret shuffle:</span>
       <ul class="perm">
-        {{range .Perm}}<li><b>{{.Value}}</b> → <span class="swatch c{{.Color}}" title="color {{.Color}}"></span></li>{{end}}
+        {{range .Perm}}<li><b>{{.Value}}</b> → <span class="swatch c{{.Color}}" title="{{colorName .Color}}"></span></li>{{end}}
       </ul>
     </div>
     {{template "graph" .Graph}}
@@ -99,7 +99,7 @@
         <tr class="{{if not .Accepted}}bad{{end}}">
           <td>{{.Index}}</td>
           <td>{{if .Answered}}{{.EdgeName}}{{else}}—{{end}}</td>
-          <td>{{if .Answered}}<span class="swatch c{{.ColorU}}" title="color {{.ColorU}}"></span> <span class="swatch c{{.ColorV}}" title="color {{.ColorV}}"></span>{{end}}</td>
+          <td>{{if .Answered}}<span class="swatch c{{.ColorU}}" title="{{colorName .ColorU}}"></span> <span class="swatch c{{.ColorV}}" title="{{colorName .ColorV}}"></span>{{end}}</td>
           <td>{{if .Accepted}}✓{{else}}✗ {{.Reason}}{{end}}</td>
         </tr>
       {{end}}

@@ -56,7 +56,7 @@
           <td>{{.Index}}</td>
           <td>{{if .Answered}}{{.EdgeName}}{{else}}—{{end}}</td>
           <td>{{if .Answered}}<span class="kind k-{{.Kind}}">{{.Kind}}</span>{{end}}</td>
-          <td>{{if .Answered}}<span class="swatch c{{.ColorU}}" title="color {{.ColorU}}"></span> <span class="swatch c{{.ColorV}}" title="color {{.ColorV}}"></span>{{end}}</td>
+          <td>{{if .Answered}}<span class="swatch c{{.ColorU}}" title="{{colorName .ColorU}}"></span> <span class="swatch c{{.ColorV}}" title="{{colorName .ColorV}}"></span>{{end}}</td>
           <td>{{if .Accepted}}✓ colors differ{{else}}✗ {{.Reason}}{{end}}</td>
         </tr>
       {{end}}

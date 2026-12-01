@@ -16,7 +16,7 @@ import (
 //go:embed templates/*.html
 var templateFS embed.FS
 
-var tmpl = template.Must(template.Must(template.New("").Parse(web.GraphTemplate)).ParseFS(templateFS, "templates/*.html"))
+var tmpl = template.Must(template.Must(template.New("").Funcs(web.Funcs).Parse(web.GraphTemplate)).ParseFS(templateFS, "templates/*.html"))
 
 // Handler serves the prover page.
 func (h *Hub) Handler() http.Handler {
@@ -172,9 +172,9 @@ func (h *Hub) view() view {
 		hit[r.Opening.U.Vertex], hit[r.Opening.V.Vertex] = true, true
 		e := g.Edges[r.Challenge]
 		v.EdgeText = g.VertexName(e.U) + " – " + g.VertexName(e.V)
-		v.Reason = r.Reason
+		v.Reason = web.Explain(r.Reason)
 	} else if r != nil {
-		v.Reason = r.Reason
+		v.Reason = web.Explain(r.Reason)
 	}
 	color := func(val int) int {
 		if val >= 1 && val <= len(perm) {
@@ -187,7 +187,7 @@ func (h *Hub) view() view {
 		v.Perm = append(v.Perm, permView{Value: val, Color: color(val)})
 	}
 	for _, e := range h.log {
-		lv := logView{Index: e.Index + 1, Accepted: e.Accepted, Reason: e.Reason, Answered: e.Answered,
+		lv := logView{Index: e.Index + 1, Accepted: e.Accepted, Reason: web.Explain(e.Reason), Answered: e.Answered,
 			ColorU: e.ColorU, ColorV: e.ColorV}
 		if e.Answered {
 			lv.EdgeName = g.VertexName(e.Edge.U) + " – " + g.VertexName(e.Edge.V)
@@ -230,7 +230,7 @@ func graphView(h *Hub, hit map[int]bool, color func(int) int) web.GraphView {
 			}
 		}
 		vv := web.VertexView{X: pt.X, Y: pt.Y, R: l.R, Fill: color(val), Label: fmt.Sprint(val), Class: class + " filled",
-			Title: fmt.Sprintf("%s: value %d, committed as color %d", g.VertexName(vert), val, color(val))}
+			Title: fmt.Sprintf("%s: value %d, committed as %s", g.VertexName(vert), val, web.ColorName(color(val)))}
 		if hit[vert] {
 			vv.Class += " hit"
 		}

@@ -17,7 +17,7 @@ import (
 //go:embed templates/*.html
 var templateFS embed.FS
 
-var tmpl = template.Must(template.Must(template.New("").Parse(web.GraphTemplate)).ParseFS(templateFS, "templates/*.html"))
+var tmpl = template.Must(template.Must(template.New("").Funcs(web.Funcs).Parse(web.GraphTemplate)).ParseFS(templateFS, "templates/*.html"))
 
 // Handler serves the dashboard.
 func (h *Hub) Handler() http.Handler {
@@ -277,7 +277,7 @@ func (h *Hub) view(s *session, follow bool) sessionView {
 		v.EdgeKind = string(e.Kind)
 	} else if r := s.last; r != nil {
 		commitments = r.Commitments
-		v.Reason = r.Reason
+		v.Reason = web.Explain(r.Reason)
 		if r.Opening.U.Salt != nil {
 			e := g.Edges[r.Challenge]
 			v.EdgeText = fmt.Sprintf("edge %d: %s – %s", r.Challenge, g.VertexName(e.U), g.VertexName(e.V))
@@ -289,7 +289,7 @@ func (h *Hub) view(s *session, follow bool) sessionView {
 	v.Graph = h.graphView(s, awaiting, follow, hit, candidates, commitments)
 
 	for _, e := range s.log {
-		lv := logView{Index: e.Index + 1, Accepted: e.Accepted, Reason: e.Reason, Answered: e.Edge.Kind != ""}
+		lv := logView{Index: e.Index + 1, Accepted: e.Accepted, Reason: web.Explain(e.Reason), Answered: e.Edge.Kind != ""}
 		if lv.Answered {
 			lv.EdgeName = g.VertexName(e.Edge.U) + " – " + g.VertexName(e.Edge.V)
 			lv.Kind = string(e.Edge.Kind)
@@ -354,7 +354,7 @@ func (h *Hub) graphView(s *session, awaiting, follow bool, hit map[int]int, cand
 		if col, ok := hit[vert]; ok {
 			vv.Fill = col
 			vv.Class += " hit"
-			vv.Title += fmt.Sprintf(": opened color %d", col)
+			vv.Title += ": opened " + web.ColorName(col)
 		} else if vert < len(commitments) {
 			vv.Title += ": hidden, commitment " + commitments[vert].String()[:16] + "…"
 		}
