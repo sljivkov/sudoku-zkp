@@ -76,3 +76,25 @@ func TestBadEdges(t *testing.T) {
 		}
 	}
 }
+
+func TestSolve(t *testing.T) {
+	p := MustParse(2, Example4Puzzle)
+	s, err := Solve(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.CheckSolution(s); err != nil {
+		t.Fatalf("Solve returned invalid grid: %v", err)
+	}
+	if p.Cells[1] != 0 {
+		t.Fatal("Solve mutated its input")
+	}
+	if _, err := Solve(MustParse(2, "11../..../..../....")); err != ErrNoSolution {
+		t.Fatalf("conflicting givens: got %v", err)
+	}
+	p9 := MustParse(3, "53..7..../6..195.../.98....6./8...6...3/4..8.3..1/7...2...6/.6....28./...419..5/....8..79")
+	s9, err := Solve(p9)
+	if err != nil || p9.CheckSolution(s9) != nil {
+		t.Fatalf("9×9 solve failed: %v", err)
+	}
+}

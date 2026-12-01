@@ -49,10 +49,31 @@ func Parse(boxSize int, s string) (*Puzzle, error) {
 			return nil, fmt.Errorf("unexpected character %q", r)
 		}
 	}
-	if len(p.Cells) != p.NumCells() {
-		return nil, fmt.Errorf("got %d cells, want %d", len(p.Cells), p.NumCells())
+	if err := p.Validate(); err != nil {
+		return nil, err
 	}
 	return p, nil
+}
+
+// Validate checks shape and value ranges; use it on puzzles from untrusted input.
+func (p *Puzzle) Validate() error {
+	if p.BoxSize < 2 || p.BoxSize > 3 {
+		return fmt.Errorf("box size %d not supported (2 or 3)", p.BoxSize)
+	}
+	if len(p.Cells) != p.NumCells() {
+		return fmt.Errorf("got %d cells, want %d", len(p.Cells), p.NumCells())
+	}
+	for i, v := range p.Cells {
+		if v < 0 || v > p.Size() {
+			return fmt.Errorf("cell %d has value %d, want 0..%d", i, v, p.Size())
+		}
+	}
+	return nil
+}
+
+// Clone returns a deep copy.
+func (p *Puzzle) Clone() *Puzzle {
+	return &Puzzle{BoxSize: p.BoxSize, Cells: append([]int(nil), p.Cells...)}
 }
 
 // MustParse is Parse that panics; for fixtures.
