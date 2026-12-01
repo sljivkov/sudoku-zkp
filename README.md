@@ -205,3 +205,8 @@ repeat for each round:
   prover   → verifier  Opening     color + salt for both endpoints
   verifier → prover    Verdict     accepted / rejected (stop)
 ```
+
+## License
+
+MIT, see [LICENSE](LICENSE). The vendored `web/static/htmx.min.js` is htmx 2.0.4
+(BSD Zero-Clause License).
