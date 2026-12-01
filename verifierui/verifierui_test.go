@@ -109,6 +109,9 @@ func TestManualPick(t *testing.T) {
 	}
 	post(t, h, "/session/1/select?v=1")
 	picked := time.Now()
+	if body := get(t, h, "/sessions"); strings.Contains(body, "your pick") {
+		t.Fatal("sessions list asks for a pick while the reveal is on screen")
+	}
 	waitAwaiting()
 	if held := time.Since(picked); held < web.RevealHold {
 		t.Fatalf("picker came back after %v; revealed colors must stay %v", held, web.RevealHold)
@@ -117,7 +120,10 @@ func TestManualPick(t *testing.T) {
 	if body := get(t, h, "/session/1"); !strings.Contains(body, `/session/1/edge?e=5"`) {
 		t.Fatal("cell edges are not clickable")
 	}
-	post(t, h, "/session/1/edge?e=5")
+	// The answer to the click must show the new edge, never round 1's reveal.
+	if body := post(t, h, "/session/1/edge?e=5"); strings.Contains(body, "edge 0:") || !strings.Contains(body, "edge 5:") {
+		t.Fatal("after picking edge 5 the page still shows the previous round's edge")
+	}
 
 	res := <-done
 	if !res.Accepted || len(challenges) != 2 || challenges[0] != 0 || challenges[1] != 5 {

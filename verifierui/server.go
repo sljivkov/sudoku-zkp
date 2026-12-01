@@ -131,7 +131,7 @@ func (h *Hub) sessionsFragment(w http.ResponseWriter, _ *http.Request) {
 	rows := make([]sessionRow, 0, len(h.sessions))
 	for i := len(h.sessions) - 1; i >= 0; i-- {
 		s := h.sessions[i]
-		rows = append(rows, sessionRow{s.ID, s.Remote, s.Status, s.Done, s.Rounds, s.awaiting})
+		rows = append(rows, sessionRow{s.ID, s.Remote, s.Status, s.Done, s.Rounds, s.showPicker()})
 	}
 	h.mu.Unlock()
 	render(w, "sessions", rows)
@@ -235,7 +235,7 @@ func (h *Hub) view(s *session, follow bool) sessionView {
 	g := s.graph
 	// Keep the last round's revealed colors on screen for RevealHold before
 	// showing the edge picker for the next round.
-	awaiting := s.awaiting && (s.last == nil || time.Since(s.Updated) >= web.RevealHold)
+	awaiting := s.showPicker()
 	if !follow {
 		v.PollURL = fmt.Sprintf("/session/%d", s.ID)
 	}
@@ -270,6 +270,11 @@ func (h *Hub) view(s *session, follow bool) sessionView {
 				}
 			}
 		}
+	} else if pe := s.opening(); pe >= 0 {
+		// Picked, prover not answered yet: show the new edge, not the old reveal.
+		e := g.Edges[pe]
+		v.EdgeText = fmt.Sprintf("edge %d: %s – %s (opening…)", pe, g.VertexName(e.U), g.VertexName(e.V))
+		v.EdgeKind = string(e.Kind)
 	} else if r := s.last; r != nil {
 		commitments = r.Commitments
 		v.Reason = r.Reason
@@ -304,7 +309,9 @@ func (h *Hub) graphView(s *session, awaiting, follow bool, hit map[int]int, cand
 	gv := web.NewGraphView(l)
 
 	challenged, rejected := -1, false
-	if r := s.last; !awaiting && r != nil && r.Opening.U.Salt != nil {
+	if pe := s.opening(); pe >= 0 {
+		challenged = pe
+	} else if r := s.last; !awaiting && r != nil && r.Opening.U.Salt != nil {
 		challenged, rejected = r.Challenge, !r.Accepted
 	}
 	// pickable makes an edge clickable: one click challenges it.

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"sudokuzkp/sudoku"
+	"sudokuzkp/web"
 	"sudokuzkp/zkp"
 )
 
@@ -62,6 +63,24 @@ type session struct {
 	pending      []zkp.Commitment
 	selected     int // first clicked vertex, -1 if none
 	picks        chan int
+	picked       int // edge picked for pickedRound, until the round is recorded
+	pickedRound  int
+}
+
+// showPicker reports whether the edge picker should be on screen: the prover
+// has committed, and the previous round's revealed colors have been shown for
+// web.RevealHold.
+func (s *session) showPicker() bool {
+	return s.awaiting && (s.last == nil || time.Since(s.Updated) >= web.RevealHold)
+}
+
+// opening returns the edge that was picked but whose opening has not been
+// recorded yet, or -1. Until then the old round must not be shown as current.
+func (s *session) opening() int {
+	if s.picked >= 0 && !s.awaiting && s.Status == "running" && (s.last == nil || s.last.Index < s.pickedRound) {
+		return s.picked
+	}
+	return -1
 }
 
 // Hub holds the current puzzle and all sessions; safe for concurrent use.
@@ -114,7 +133,7 @@ func (h *Hub) Start(remote string, p *sudoku.Puzzle, g *sudoku.Graph, set Settin
 	defer h.mu.Unlock()
 	s := &session{ID: len(h.sessions) + 1, Remote: remote, Started: time.Now(), Rounds: set.Rounds,
 		Status: "running", Manual: set.Mode == ModeManual, puzzle: p, graph: g,
-		selected: -1, picks: make(chan int, 1)}
+		selected: -1, picks: make(chan int, 1), picked: -1}
 	h.sessions = append(h.sessions, s)
 	return s.ID
 }
@@ -183,6 +202,7 @@ func (h *Hub) PickRandom(id int) {
 
 func (s *session) pick(e int) {
 	s.awaiting, s.selected = false, -1
+	s.picked, s.pickedRound = e, s.pendingRound
 	select {
 	case s.picks <- e:
 	default:
