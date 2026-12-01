@@ -123,7 +123,7 @@ Then:
 
 Colors are named after how they look: red, teal, yellow, purple (then blue,
 pink, green, brown and grey for 9×9). A rejection reads, for example,
-"C4 and D4 are both yellow". The colors are only a shuffle of the values, so
+"C4 and D4 are of the same color". The colors are only a shuffle of the values, so
 "yellow" says nothing about which value a cell holds.
 
 Start the verifier first: the prover connects as soon as it starts. If you

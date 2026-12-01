@@ -25,16 +25,12 @@ var (
 
 // Explain turns a protocol rejection reason into page text: it drops the
 // "proof rejected: " prefix (the page already says REJECTED) and names colors
-// the way they look ("C4 and D4 are both yellow", not "share color 3").
+// the way they look instead of by number ("C4 and D4 are of the same color",
+// not "share color 3").
 // Colors outside the palette, e.g. a cheater's invalid color, keep their number.
 func Explain(reason string) string {
 	reason = strings.TrimPrefix(reason, "proof rejected: ")
-	reason = shareColor.ReplaceAllStringFunc(reason, func(m string) string {
-		if c, _ := strconv.Atoi(shareColor.FindStringSubmatch(m)[1]); c >= 1 && c <= len(colorNames) {
-			return "are both " + colorNames[c-1]
-		}
-		return m
-	})
+	reason = shareColor.ReplaceAllString(reason, "are of the same color")
 	return anyColor.ReplaceAllStringFunc(reason, func(m string) string {
 		if c, _ := strconv.Atoi(anyColor.FindStringSubmatch(m)[1]); c >= 1 && c <= len(colorNames) {
 			return colorNames[c-1]
