@@ -4,6 +4,7 @@
 // over HTTP.
 //
 //	go run ./cmd/verifier -rounds 30 -delay 500ms   # then open http://localhost:8080
+//	go run ./cmd/verifier -generate -manual -rounds 10
 package main
 
 import (
@@ -11,12 +12,13 @@ import (
 	"fmt"
 	"log"
 	"math"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"time"
 
 	"sudokuzkp/sudoku"
-	"sudokuzkp/ui"
+	"sudokuzkp/verifierui"
 	"sudokuzkp/wire"
 	"sudokuzkp/zkp"
 )
@@ -26,23 +28,35 @@ func main() {
 	httpAddr := flag.String("http", "localhost:8080", "dashboard address (empty to disable)")
 	box := flag.Int("box", 2, "box size: 2 for 4×4, 3 for 9×9")
 	puzzleStr := flag.String("puzzle", sudoku.Example4Puzzle, "puzzle, '.' for empty, '/' between rows")
+	generate := flag.Bool("generate", false, "start with a randomly generated puzzle instead of -puzzle")
+	manual := flag.Bool("manual", false, "pick challenged edges by hand in the dashboard")
 	eps := flag.Float64("eps", math.Ldexp(1, -40), "target soundness error (sets rounds when -rounds is 0)")
-	rounds := flag.Int("rounds", 0, "rounds per proof (0 = derive from -eps); changeable in the dashboard")
+	rounds := flag.Int("rounds", 0, "rounds per proof (0 = derive from -eps, or 10 with -manual); changeable in the dashboard")
 	verbose := flag.Bool("v", false, "print every round")
 	delay := flag.Duration("delay", 0, "pause after each round (for live demos); changeable in the dashboard")
 	timeout := flag.Duration("timeout", 30*time.Minute, "max duration of one proof session")
 	flag.Parse()
 
-	puzzle, err := sudoku.Parse(*box, *puzzleStr)
-	if err != nil {
+	var puzzle *sudoku.Puzzle
+	if *generate {
+		puzzle, _ = sudoku.Generate(*box, rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())))
+	} else if p, err := sudoku.Parse(*box, *puzzleStr); err == nil {
+		puzzle = p
+	} else {
 		log.Fatal(err)
 	}
 	g := sudoku.BuildGraph(puzzle)
-	k := *rounds
+	mode, k := verifierui.ModeRandom, *rounds
+	if *manual {
+		mode = verifierui.ModeManual
+		if k == 0 {
+			k = 10 // a person clicks every round
+		}
+	}
 	if k == 0 {
 		k = zkp.RoundsFor(len(g.Edges), *eps)
 	}
-	hub := ui.NewHub(g, ui.Settings{Rounds: k, Delay: *delay})
+	hub := verifierui.NewHub(puzzle, verifierui.Settings{Rounds: k, Delay: *delay, Mode: mode})
 
 	ln, err := net.Listen("tcp", *addr)
 	if err != nil {
@@ -65,26 +79,31 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
-		go serve(c, puzzle, g, hub, *verbose, *timeout)
+		go serve(c, hub, *verbose, *timeout)
 	}
 }
 
-func serve(c net.Conn, puzzle *sudoku.Puzzle, g *sudoku.Graph, hub *ui.Hub, verbose bool, timeout time.Duration) {
+func serve(c net.Conn, hub *verifierui.Hub, verbose bool, timeout time.Duration) {
 	defer c.Close()
 	_ = c.SetDeadline(time.Now().Add(timeout))
 	who := c.RemoteAddr().String()
+	puzzle, g := hub.Puzzle()
 	set := hub.Settings()
-	id := hub.Start(who, set.Rounds)
-	fmt.Printf("[verifier] %s connected (session #%d, %d rounds)\n", who, id, set.Rounds)
+	id := hub.Start(who, puzzle, g, set)
+	fmt.Printf("[verifier] %s connected (session #%d, %d rounds, %s challenges)\n", who, id, set.Rounds, set.Mode)
 
-	start := time.Now()
-	res, err := wire.Verify(c, puzzle, set.Rounds, func(r zkp.Round) {
+	hooks := wire.VerifierHooks{OnRound: func(r zkp.Round) {
 		hub.Record(id, r)
 		if verbose || !r.Accepted {
 			printRound(g, r)
 		}
 		time.Sleep(set.Delay)
-	})
+	}}
+	if set.Mode == verifierui.ModeManual {
+		hooks.Choose = hub.Chooser(id, timeout)
+	}
+	start := time.Now()
+	res, err := wire.Verify(c, puzzle, set.Rounds, hooks)
 	hub.Finish(id, res, err)
 	switch {
 	case err != nil:

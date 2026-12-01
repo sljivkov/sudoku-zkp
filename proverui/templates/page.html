@@ -1,0 +1,119 @@
+{{define "page"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sudoku ZKP — Prover</title>
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/htmx.min.js"></script>
+</head>
+<body class="prover">
+<header>
+  <h1>Sudoku zero-knowledge proof <span class="role prover">Prover</span></h1>
+  <p>Solve the verifier's puzzle, then prove you solved it without showing the solution. Your grid
+  never leaves this machine: each round only two shuffled colors are revealed.</p>
+</header>
+<main class="single">
+  {{template "state" .}}
+</main>
+</body>
+</html>{{end}}
+
+{{define "state"}}
+<section id="state" class="stack" {{if .Poll}}hx-get="/state" hx-trigger="every 300ms" hx-swap="outerHTML"{{end}}>
+{{if eq .Phase "connecting"}}
+  <div class="card empty"><h2>Connecting to the verifier at {{.VerifierAddr}}…</h2>
+  <p>Waiting for the verifier to send a puzzle.</p></div>
+
+{{else if eq .Phase "solving"}}
+  <div class="card">
+    <h2>Solve the puzzle</h2>
+    <p class="hint">Grey cells are the public givens. Fill in the rest, then start the proof. A wrong grid
+    is allowed: the verifier should catch it.</p>
+    <form hx-post="/submit" hx-target="#state" hx-swap="outerHTML" autocomplete="off">
+      <div class="grid input" style="--n: {{.Size}}">
+        {{range .Cells}}
+        <div class="cell{{if .BoxRight}} br{{end}}{{if .BoxBottom}} bb{{end}}{{if .Given}} fixed{{end}}">
+          {{if .Given}}<span class="val">{{.Value}}</span>
+          {{else}}<input name="c{{.Index}}" inputmode="numeric" maxlength="1" value="{{if .Value}}{{.Value}}{{end}}" aria-label="cell {{.Index}}">{{end}}
+        </div>
+        {{end}}
+      </div>
+      {{with .FormErr}}<p class="msg bad">{{.}}</p>{{end}}
+      <div class="actions">
+        <button type="submit">Start the proof</button>
+        <button type="button" class="secondary" hx-post="/autofill" hx-target="#state" hx-swap="outerHTML">Fill in the solution for me</button>
+      </div>
+    </form>
+  </div>
+
+{{else}}
+  <div class="card head">
+    <div class="verdict {{if .Waiting}}pick{{else}}{{.Phase}}{{end}}">
+      {{if eq .Phase "accepted"}}ACCEPTED: the verifier is convinced you know a solution
+      {{else if eq .Phase "rejected"}}REJECTED in round {{.Done}}: {{.Reason}}
+      {{else if eq .Phase "error"}}Session error: {{.Err}}
+      {{else if .Waiting}}Round {{.Round}}: commitments sent. Waiting for the verifier to pick an edge…
+      {{else}}Proving… round {{.Done}} of {{.Rounds}}{{end}}
+    </div>
+    <div class="progress"><i style="width: {{.Percent}}%"></i></div>
+    <dl class="facts row">
+      <dt>Rounds</dt><dd>{{.Done}} / {{.Rounds}}</dd>
+      <dt>Elapsed</dt><dd>{{.Elapsed}}</dd>
+      <dt>Verifier</dt><dd>{{.VerifierAddr}}</dd>
+    </dl>
+  </div>
+
+  <div class="cols">
+    <div class="card">
+      <h3>My grid, as committed in round {{.Round}}</h3>
+      <p class="edge">{{if .EdgeText}}Revealed to the verifier: {{.EdgeText}}{{else if .Waiting}}Nothing revealed yet this round{{else}}—{{end}}</p>
+      <div class="grid" style="--n: {{.Size}}">
+        {{range .Cells}}
+        <div class="cell{{if .BoxRight}} br{{end}}{{if .BoxBottom}} bb{{end}}{{if .Hit}} hit{{end}}" title="{{.Name}}">
+          <span class="given">{{.Value}}</span>
+          {{if .Color}}<span class="swatch c{{.Color}}">{{.Color}}</span>{{end}}
+        </div>
+        {{end}}
+      </div>
+      <p class="label">Anchors</p>
+      <div class="anchors">
+        {{range .Anchors}}
+        <div class="cell anchor{{if .Hit}} hit{{end}}" title="{{.Name}}">
+          <span class="given">={{.Value}}</span>
+          {{if .Color}}<span class="swatch c{{.Color}}">{{.Color}}</span>{{end}}
+        </div>
+        {{end}}
+      </div>
+      <p class="hint">Small number: your real value (secret). Badge: the color you committed to this round.
+      Outlined: the two cells the verifier opened.</p>
+    </div>
+    <div class="card">
+      <h3>This round's secret shuffle</h3>
+      <p class="hint">Before every round, the values are mapped to colors with a fresh random permutation.
+      The verifier sees two colors, but never this mapping, so it can't turn them back into values.</p>
+      <ul class="perm">
+        {{range .Perm}}<li><b>{{.Value}}</b> → <span class="swatch c{{.Color}}">{{.Color}}</span></li>{{end}}
+      </ul>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Recent rounds</h3>
+    <table class="log">
+      <thead><tr><th>Round</th><th>Edge the verifier chose</th><th>Colors I revealed</th><th>Verdict</th></tr></thead>
+      <tbody>
+      {{range .Log}}
+        <tr class="{{if not .Accepted}}bad{{end}}">
+          <td>{{.Index}}</td>
+          <td>{{if .Answered}}{{.EdgeName}}{{else}}—{{end}}</td>
+          <td>{{if .Answered}}<span class="swatch c{{.ColorU}}">{{.ColorU}}</span> <span class="swatch c{{.ColorV}}">{{.ColorV}}</span>{{end}}</td>
+          <td>{{if .Accepted}}✓{{else}}✗ {{.Reason}}{{end}}</td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+  </div>
+{{end}}
+</section>
+{{end}}

@@ -1,0 +1,120 @@
+package verifierui
+
+import (
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"sudokuzkp/sudoku"
+	"sudokuzkp/wire"
+	"sudokuzkp/zkp"
+)
+
+func get(t *testing.T, h http.Handler, path string) string {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
+	if rec.Code != 200 {
+		t.Fatalf("GET %s: status %d", path, rec.Code)
+	}
+	b, _ := io.ReadAll(rec.Body)
+	return string(b)
+}
+
+func TestDashboardRendersSession(t *testing.T) {
+	puzzle := sudoku.MustParse(2, sudoku.Example4Puzzle)
+	g := sudoku.BuildGraph(puzzle)
+	hub := NewHub(puzzle, Settings{Rounds: 50})
+	h := hub.Handler()
+
+	if body := get(t, h, "/session/latest"); !strings.Contains(body, "Waiting for a prover") {
+		t.Fatal("empty state missing")
+	}
+	for _, path := range []string{"/", "/sessions", "/static/htmx.min.js", "/static/style.css"} {
+		get(t, h, path)
+	}
+
+	col, _ := g.ColoringFromGrid(sudoku.MustParse(2, sudoku.Example4Solution))
+	p, _ := zkp.NewProver(g, col)
+	id := hub.Start("test", puzzle, g, hub.Settings())
+	res, err := zkp.Run(p, zkp.NewVerifier(g), 50, func(r zkp.Round) { hub.Record(id, r) })
+	hub.Finish(id, res, err)
+
+	body := get(t, h, "/session/1")
+	for _, want := range []string{"ACCEPTED", "50 / 50", "class=\"cell", "Recent rounds"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("session page missing %q", want)
+		}
+	}
+	if strings.Contains(body, "hx-trigger") {
+		t.Error("finished session should not keep polling")
+	}
+	if !strings.Contains(get(t, h, "/session/latest"), "hx-trigger=\"every") {
+		t.Error("follow view should poll")
+	}
+}
+
+func post(t *testing.T, h http.Handler, path string) string {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("POST", path, nil))
+	if rec.Code != 200 {
+		t.Fatalf("POST %s: status %d", path, rec.Code)
+	}
+	return rec.Body.String()
+}
+
+// A person picks r1c1–r1c2 by clicking both cells; the prover must be challenged on it.
+func TestManualPick(t *testing.T) {
+	puzzle := sudoku.MustParse(2, sudoku.Example4Puzzle)
+	g := sudoku.BuildGraph(puzzle)
+	hub := NewHub(puzzle, Settings{Rounds: 2, Mode: ModeManual})
+	h := hub.Handler()
+	id := hub.Start("test", puzzle, g, hub.Settings())
+
+	vc, pc := net.Pipe()
+	go func() { defer pc.Close(); _, _ = wire.Prove(pc, sudoku.Solve, wire.ProverHooks{}) }()
+	var challenges []int
+	done := make(chan zkp.Result)
+	go func() {
+		res, _ := wire.Verify(vc, puzzle, 2, wire.VerifierHooks{
+			Choose:  hub.Chooser(id, time.Minute),
+			OnRound: func(r zkp.Round) { challenges = append(challenges, r.Challenge) },
+		})
+		done <- res
+	}()
+
+	waitAwaiting := func() {
+		for i := 0; i < 200; i++ {
+			if strings.Contains(get(t, h, "/session/1"), "Pick an edge") {
+				return
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		t.Fatal("never asked to pick")
+	}
+	waitAwaiting()
+	if body := post(t, h, "/session/1/select?v=0"); !strings.Contains(body, "r1c1 selected") {
+		t.Fatal("first click not registered")
+	}
+	post(t, h, "/session/1/select?v=1")
+	waitAwaiting()
+	post(t, h, "/session/1/random")
+
+	res := <-done
+	if !res.Accepted || len(challenges) != 2 || challenges[0] != 0 {
+		t.Fatalf("result %+v, challenges %v (edge 0 is r1c1–r1c2)", res, challenges)
+	}
+}
+
+func TestNewPuzzle(t *testing.T) {
+	hub := NewHub(sudoku.MustParse(2, sudoku.Example4Puzzle), Settings{Rounds: 5})
+	body := post(t, hub.Handler(), "/puzzle?box=3")
+	if p, _ := hub.Puzzle(); p.BoxSize != 3 || !strings.Contains(body, `hx-swap-oob="true"`) {
+		t.Fatal("new 9×9 puzzle not generated or settings not refreshed")
+	}
+}

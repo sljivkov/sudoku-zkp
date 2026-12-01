@@ -4,6 +4,7 @@
 //	go run ./cmd/prover -v                    # honest
 //	go run ./cmd/prover -mode wrong-cell      # breaks a sudoku rule
 //	go run ./cmd/prover -mode ignore-given    # valid grid, contradicts a given
+//	go run ./cmd/prover -mode manual          # solve it yourself at http://localhost:8081
 package main
 
 import (
@@ -11,8 +12,10 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"net/http"
 	"time"
 
+	"sudokuzkp/proverui"
 	"sudokuzkp/sudoku"
 	"sudokuzkp/wire"
 	"sudokuzkp/zkp"
@@ -26,11 +29,16 @@ var strategies = map[string]wire.Solver{
 
 func main() {
 	addr := flag.String("addr", "localhost:9000", "verifier address")
-	mode := flag.String("mode", "honest", "honest | wrong-cell | ignore-given")
+	mode := flag.String("mode", "honest", "honest | wrong-cell | ignore-given | manual")
+	uiAddr := flag.String("ui", "localhost:8081", "prover page address for -mode manual")
 	verbose := flag.Bool("v", false, "print every round")
 	delay := flag.Duration("delay", 0, "pause after each round (for live demos)")
 	flag.Parse()
 
+	if *mode == "manual" {
+		runManual(*addr, *uiAddr)
+		return
+	}
 	solve, ok := strategies[*mode]
 	if !ok {
 		log.Fatalf("unknown mode %q", *mode)
@@ -43,19 +51,20 @@ func main() {
 
 	var g *sudoku.Graph
 	start := time.Now()
-	res, err := wire.Prove(c, solve,
-		func(s wire.Session) {
+	res, err := wire.Prove(c, solve, wire.ProverHooks{
+		OnStart: func(s wire.Session) {
 			g = s.Graph
 			fmt.Printf("[prover] puzzle from verifier:\n%s\n", s.Puzzle)
 			fmt.Printf("[prover] my grid (mode=%s) — stays on this machine:\n%s\n", *mode, s.Grid)
 			fmt.Printf("[prover] verifier wants %d rounds\n", s.Rounds)
 		},
-		func(r zkp.Round) {
+		OnRound: func(r zkp.Round) {
 			if *verbose || !r.Accepted {
 				printRound(g, r)
 			}
 			time.Sleep(*delay)
-		})
+		},
+	})
 	switch {
 	case err != nil:
 		log.Fatalf("[prover] session error after %d rounds: %v", res.RoundsRun, err)
@@ -64,6 +73,27 @@ func main() {
 	default:
 		fmt.Printf("[prover] REJECTED in round %d\n", res.FailedRound)
 	}
+}
+
+// runManual serves the prover page, where a person solves the puzzle, and keeps
+// serving it after the proof ends so the result stays visible.
+func runManual(addr, uiAddr string) {
+	hub := proverui.NewHub(addr)
+	go func() { log.Fatal(http.ListenAndServe(uiAddr, hub.Handler())) }()
+	fmt.Printf("[prover] open http://%s to solve the puzzle\n", uiAddr)
+
+	c, err := net.Dial("tcp", addr)
+	if err != nil {
+		hub.Finish(zkp.Result{}, err)
+		log.Printf("[prover] %v", err)
+	} else {
+		res, err := wire.Prove(c, hub.Solver(), hub.Hooks())
+		c.Close()
+		hub.Finish(res, err)
+		fmt.Printf("[prover] done: accepted=%v rounds=%d err=%v\n", res.Accepted, res.RoundsRun, err)
+	}
+	fmt.Println("[prover] page stays up; Ctrl+C to quit")
+	select {}
 }
 
 func printRound(g *sudoku.Graph, r zkp.Round) {

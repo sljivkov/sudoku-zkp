@@ -3,18 +3,19 @@
 {{if .Empty}}
   <div class="card empty">
     <h2>Waiting for a prover…</h2>
-    <p>In another terminal run <code>go run ./cmd/prover -v</code>
-    (or <code>-mode wrong-cell</code> / <code>-mode ignore-given</code> to watch a cheater get caught).</p>
+    <p>In another terminal run <code>go run ./cmd/prover -v</code>,
+    or <code>go run ./cmd/prover -mode manual</code> to solve the puzzle yourself in a browser.</p>
   </div>
 {{else}}
   <div class="card head">
     <div class="title">
-      <h2>Session #{{.ID}} <small>{{.Remote}}</small></h2>
+      <h2>Session #{{.ID}} <small>{{.Remote}}</small>{{if .Manual}} <span class="tag">manual challenges</span>{{end}}</h2>
       {{if .Follow}}<span class="tag">following latest</span>
       {{else}}<button hx-get="/session/latest" hx-target="#detail" hx-swap="outerHTML">Follow latest</button>{{end}}
     </div>
-    <div class="verdict {{.Status}}">
-      {{if eq .Status "running"}}Proving… round {{.Done}} of {{.Rounds}}
+    <div class="verdict {{if .Awaiting}}pick{{else}}{{.Status}}{{end}}">
+      {{if .Awaiting}}Round {{.PendingRound}}: the prover has committed. Pick an edge to challenge.
+      {{else if eq .Status "running"}}Proving… round {{.Done}} of {{.Rounds}}
       {{else if eq .Status "accepted"}}ACCEPTED: the prover knows a solution, and the verifier learned nothing about it
       {{else if eq .Status "rejected"}}REJECTED in round {{.Done}}: {{.Reason}}
       {{else}}Session error: {{.Err}}{{end}}
@@ -23,32 +24,26 @@
     <dl class="facts row">
       <dt>Rounds</dt><dd>{{.Done}} / {{.Rounds}}</dd>
       <dt>Elapsed</dt><dd>{{.Elapsed}}</dd>
-      <dt>Cheater survives with probability ≤</dt><dd><b>{{.CheatBound}}</b></dd>
+      <dt>{{if .Manual}}Bound if edges were random{{else}}Cheater survives with probability ≤{{end}}</dt><dd><b>{{.CheatBound}}</b></dd>
     </dl>
   </div>
 
   <div class="cols">
     <div class="card">
-      <h3>Last challenge</h3>
-      <p class="edge">{{if .EdgeText}}{{.EdgeText}} <span class="kind k-{{.EdgeKind}}">{{.EdgeKind}} edge</span>{{else}}—{{end}}</p>
+      {{if .Awaiting}}
+        <h3>Pick an edge</h3>
+        <p class="edge">{{if .SelectedName}}{{.SelectedName}} selected: now click a highlighted neighbor{{else}}Click a cell or anchor, then one of its neighbors{{end}}</p>
+        <button class="secondary" hx-post="/session/{{.ID}}/random{{if .Follow}}?follow=1{{end}}" hx-target="#detail" hx-swap="outerHTML">Random edge</button>
+      {{else}}
+        <h3>Last challenge</h3>
+        <p class="edge">{{if .EdgeText}}{{.EdgeText}} <span class="kind k-{{.EdgeKind}}">{{.EdgeKind}} edge</span>{{else}}—{{end}}</p>
+      {{end}}
       <div class="grid" style="--n: {{.Size}}">
-        {{range .Cells}}
-        <div class="cell{{if .BoxRight}} br{{end}}{{if .BoxBottom}} bb{{end}}{{if .Hit}} hit{{end}}" title="{{.Name}}">
-          {{if .Given}}<span class="given">{{.Given}}</span>{{end}}
-          {{if .Hit}}<span class="swatch c{{.Color}}">{{.Color}}</span>{{end}}
-          <div class="bars">{{range .Bars}}<i class="c{{.Color}}" style="height: {{.Pct}}%"></i>{{end}}</div>
-        </div>
-        {{end}}
+        {{range .Cells}}{{template "vcell" .}}{{end}}
       </div>
       <p class="label">Anchors (one vertex per value)</p>
       <div class="anchors">
-        {{range .Anchors}}
-        <div class="cell anchor{{if .Hit}} hit{{end}}" title="{{.Name}}">
-          <span class="given">={{.Given}}</span>
-          {{if .Hit}}<span class="swatch c{{.Color}}">{{.Color}}</span>{{end}}
-          <div class="bars">{{range .Bars}}<i class="c{{.Color}}" style="height: {{.Pct}}%"></i>{{end}}</div>
-        </div>
-        {{end}}
+        {{range .Anchors}}{{template "vcell" .}}{{end}}
       </div>
       <p class="hint">Small number: public given. Badge: color opened this round. Bars: how often each color
       was opened for that vertex across all rounds. Colors are reshuffled every round, so the bars level out
@@ -56,7 +51,7 @@
     </div>
 
     <div class="card">
-      <h3>What the verifier received this round</h3>
+      <h3>What the verifier {{if .Awaiting}}holds now{{else}}received this round{{end}}</h3>
       <p class="hint">One salted SHA-256 commitment per vertex. Only the two on the challenged edge are opened.</p>
       <ul class="commits">
         {{range .Commitments}}
@@ -88,4 +83,14 @@
   </div>
 {{end}}
 </section>
+{{end}}
+
+{{define "vcell"}}
+<div class="cell{{if .BoxRight}} br{{end}}{{if .BoxBottom}} bb{{end}}{{if .Hit}} hit{{end}}{{if .Clickable}} pickable{{end}}{{if .Selected}} selected{{end}}{{if .Candidate}} candidate{{end}}{{if .Anchor}} anchor{{end}}"
+     title="{{.Name}}"
+     {{if .Clickable}}hx-post="{{.SelectURL}}" hx-target="#detail" hx-swap="outerHTML"{{end}}>
+  {{if .Given}}<span class="given">{{.Given}}</span>{{end}}
+  {{if .Hit}}<span class="swatch c{{.Color}}">{{.Color}}</span>{{end}}
+  <div class="bars">{{range .Bars}}<i class="c{{.Color}}" style="height: {{.Pct}}%"></i>{{end}}</div>
+</div>
 {{end}}

@@ -34,6 +34,7 @@ type Prover struct {
 	// Per-round state; discarded after a single edge is opened.
 	colors []int
 	salts  [][]byte
+	perm   []int // this round's color permutation (prover-side only, for display)
 }
 
 // NewProver creates a prover for graph g with the given vertex coloring.
@@ -51,6 +52,7 @@ func (p *Prover) Commit() ([]Commitment, error) {
 	if err != nil {
 		return nil, err
 	}
+	p.perm = perm
 	n := p.graph.NumVertices
 	p.colors, p.salts = make([]int, n), make([][]byte, n)
 	out := make([]Commitment, n)
@@ -67,6 +69,11 @@ func (p *Prover) Commit() ([]Commitment, error) {
 	}
 	return out, nil
 }
+
+// Permutation returns the color permutation of the latest Commit: real color c
+// was committed as perm[c-1]. It is the prover's own secret, exposed only so the
+// prover's UI can show it.
+func (p *Prover) Permutation() []int { return append([]int(nil), p.perm...) }
 
 // Open reveals the two endpoints of the challenged edge, then forgets the
 // round's colors and salts: a commitment can never be opened on a second edge,

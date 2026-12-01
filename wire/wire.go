@@ -61,10 +61,19 @@ func newConn(rw io.ReadWriter) *conn {
 func (c *conn) send(v any) error { return c.enc.Encode(v) }
 func (c *conn) recv(v any) error { return c.dec.Decode(v) }
 
+// VerifierHooks customizes the verifier side; every field is optional.
+type VerifierHooks struct {
+	// Choose picks the challenged edge after the commitments arrive. Nil means
+	// uniformly random, which is what the soundness bound assumes.
+	Choose func(round int, commitments []zkp.Commitment) (int, error)
+	// OnRound sees each finished round.
+	OnRound func(zkp.Round)
+}
+
 // Verify runs the verifier side: sends the puzzle, then checks `rounds` rounds.
-// observe (optional) sees each round. A non-nil error means the session broke,
-// not that the prover was caught — that is Result.Accepted == false.
-func Verify(rw io.ReadWriter, puzzle *sudoku.Puzzle, rounds int, observe func(zkp.Round)) (zkp.Result, error) {
+// A non-nil error means the session broke, not that the prover was caught —
+// that is Result.Accepted == false.
+func Verify(rw io.ReadWriter, puzzle *sudoku.Puzzle, rounds int, hooks VerifierHooks) (zkp.Result, error) {
 	c := newConn(rw)
 	if err := c.send(Hello{Puzzle: puzzle, Rounds: rounds}); err != nil {
 		return zkp.Result{}, err
@@ -90,7 +99,13 @@ func Verify(rw io.ReadWriter, puzzle *sudoku.Puzzle, rounds int, observe func(zk
 			r.Reason = err.Error()
 			_ = c.send(Challenge{Abort: r.Reason})
 		} else {
-			if r.Challenge, err = v.Challenge(); err != nil {
+			if hooks.Choose == nil {
+				r.Challenge, err = v.Challenge()
+			} else if r.Challenge, err = hooks.Choose(i, cm.Commitments); err == nil {
+				err = v.ChallengeEdge(r.Challenge)
+			}
+			if err != nil {
+				_ = c.send(Challenge{Abort: "verifier: " + err.Error()})
 				return zkp.Result{RoundsRun: i}, err
 			}
 			if err := c.send(Challenge{Edge: r.Challenge}); err != nil {
@@ -111,8 +126,8 @@ func Verify(rw io.ReadWriter, puzzle *sudoku.Puzzle, rounds int, observe func(zk
 				return zkp.Result{RoundsRun: i}, err
 			}
 		}
-		if observe != nil {
-			observe(r)
+		if hooks.OnRound != nil {
+			hooks.OnRound(r)
 		}
 		if !r.Accepted {
 			return zkp.Result{RoundsRun: i + 1, FailedRound: i}, nil
@@ -133,9 +148,15 @@ type Session struct {
 	Rounds int
 }
 
-// Prove runs the prover side. onStart (optional) is called once the prover has
-// its grid; observe (optional) sees each round as the prover experienced it.
-func Prove(rw io.ReadWriter, solve Solver, onStart func(Session), observe func(zkp.Round)) (zkp.Result, error) {
+// ProverHooks lets a UI follow the prover side; every field is optional.
+type ProverHooks struct {
+	OnStart  func(Session)               // prover has its grid, proof begins
+	OnCommit func(round int, perm []int) // commitments sent; perm is this round's secret shuffle
+	OnRound  func(zkp.Round)             // round finished
+}
+
+// Prove runs the prover side.
+func Prove(rw io.ReadWriter, solve Solver, hooks ProverHooks) (zkp.Result, error) {
 	c := newConn(rw)
 	var hello Hello
 	if err := c.recv(&hello); err != nil {
@@ -168,8 +189,8 @@ func Prove(rw io.ReadWriter, solve Solver, onStart func(Session), observe func(z
 	if err := c.send(Ready{}); err != nil {
 		return zkp.Result{}, err
 	}
-	if onStart != nil {
-		onStart(Session{Puzzle: hello.Puzzle, Grid: grid, Graph: g, Rounds: hello.Rounds})
+	if hooks.OnStart != nil {
+		hooks.OnStart(Session{Puzzle: hello.Puzzle, Grid: grid, Graph: g, Rounds: hello.Rounds})
 	}
 
 	for i := 0; i < hello.Rounds; i++ {
@@ -179,6 +200,9 @@ func Prove(rw io.ReadWriter, solve Solver, onStart func(Session), observe func(z
 		}
 		if err := c.send(Commit{Commitments: r.Commitments}); err != nil {
 			return zkp.Result{RoundsRun: i}, err
+		}
+		if hooks.OnCommit != nil {
+			hooks.OnCommit(i, p.Permutation())
 		}
 		var ch Challenge
 		if err := c.recv(&ch); err != nil {
@@ -200,8 +224,8 @@ func Prove(rw io.ReadWriter, solve Solver, onStart func(Session), observe func(z
 		} else {
 			r.Reason = ch.Abort
 		}
-		if observe != nil {
-			observe(r)
+		if hooks.OnRound != nil {
+			hooks.OnRound(r)
 		}
 		if !r.Accepted {
 			return zkp.Result{RoundsRun: i + 1, FailedRound: i}, nil

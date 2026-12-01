@@ -1,6 +1,9 @@
 package sudoku
 
-import "testing"
+import (
+	"math/rand/v2"
+	"testing"
+)
 
 func TestParse(t *testing.T) {
 	p := MustParse(2, Example4Puzzle)
@@ -96,5 +99,27 @@ func TestSolve(t *testing.T) {
 	s9, err := Solve(p9)
 	if err != nil || p9.CheckSolution(s9) != nil {
 		t.Fatalf("9×9 solve failed: %v", err)
+	}
+}
+
+func TestGenerate(t *testing.T) {
+	rng := rand.New(rand.NewPCG(1, 2))
+	for _, box := range []int{2, 3} {
+		for i := 0; i < 5; i++ {
+			p, sol := Generate(box, rng)
+			if err := p.CheckSolution(sol); err != nil {
+				t.Fatalf("box %d: solution invalid: %v", box, err)
+			}
+			if n := CountSolutions(p, 2); n != 1 {
+				t.Fatalf("box %d: %d solutions, want 1", box, n)
+			}
+			givens := 0
+			for _, v := range p.Cells {
+				if v != 0 {
+					givens++
+				}
+			}
+			t.Logf("box %d: %d givens", box, givens)
+		}
 	}
 }

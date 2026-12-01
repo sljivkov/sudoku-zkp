@@ -59,6 +59,20 @@ func (v *Verifier) Challenge() (int, error) {
 	return e, nil
 }
 
+// ChallengeEdge challenges a chosen edge instead of a random one, for demos
+// where a person picks. The soundness bound (CheatProbability) assumes uniform
+// random challenges, so it does not strictly hold for human choices.
+func (v *Verifier) ChallengeEdge(e int) error {
+	if v.state != awaitingChallenge {
+		return ErrOutOfOrder
+	}
+	if e < 0 || e >= len(v.graph.Edges) {
+		return fmt.Errorf("edge %d out of range", e)
+	}
+	v.challenge, v.state = e, awaitingOpening
+	return nil
+}
+
 // Verify checks the prover's opening and ends the round. A nil error means the
 // round passed; errors wrapping ErrRejected mean the prover was caught.
 func (v *Verifier) Verify(o EdgeOpening) error {
